@@ -27,8 +27,8 @@
   }
   const rot = (s, ind) => s === "valor" ? ind.nome.split(" (")[0] : s.replace(/_/g, " ");
 
-  function sugestao(p) {
-    const [pad, lo, hi] = p, inteiro = Number.isInteger(pad);
+  function sugestao(p, inteiro) {
+    const [pad, lo, hi] = p;
     const vs = [pad * 0.6, pad, pad * 1.5].map(v => Math.min(hi, Math.max(lo, inteiro ? Math.round(v) : Math.round(v * 100) / 100)));
     return [...new Set(vs)].join(", ");
   }
@@ -75,7 +75,7 @@
     $("#lfFormula").innerHTML = esc(ind.formula) + (ind.atraso ? ` <b>Confirmado com ${ind.atraso} barra(s) de atraso (sem olhar o futuro).</b>` : "");
     $("#lfRegra").innerHTML = regrasDe(ind).map((r, i) => `<option value="${i}">${esc(r.rot)}</option>`).join("");
     $("#lfParams").innerHTML = Object.entries(ind.params).map(([k, p]) =>
-      `<label class="lab-l lab-param">${esc(k)} <small>[${p[1]}–${p[2]}]</small><input data-p="${esc(k)}" value="${sugestao(p)}"></label>`).join("") || `<p class="muted-note">Sem parâmetros.</p>`;
+      `<label class="lab-l lab-param">${esc(k)} <small>[${p[1]}–${p[2]}]</small><input data-p="${esc(k)}" value="${sugestao(p, (ind.inteiros || []).includes(k))}"></label>`).join("") || `<p class="muted-note">Sem parâmetros.</p>`;
     trocaRegra();
   }
   function trocaRegra() {
@@ -194,7 +194,7 @@
     form(); carregaJobs();
   }
   const gate = (t, href, cta) => `<div class="chart-card lab-gate"><p>${t}</p><a class="btn btn-primary" href="${href}">${cta}</a>
-    <p class="muted-note">${"71 indicadores"} · validação cruzada combinatória purgada · Sharpe deflacionado · dados da Interactive Brokers</p></div>`;
+    <p class="muted-note">151 indicadores · validação cruzada combinatória purgada · Sharpe deflacionado · dados da Interactive Brokers</p></div>`;
 
   if (window.S7 && window.S7.pronto) inicia(); else document.addEventListener("s7:auth", inicia, { once: true });
 })();
