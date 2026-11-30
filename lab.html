@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="laudo">
+<head>
+<meta charset="utf-8">
+<!-- sec -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://esm.sh https://s3.tradingview.com https://cdn.plot.ly https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://ehqxuveyprrmjfcqmkhs.supabase.co wss://ehqxuveyprrmjfcqmkhs.supabase.co https://esm.sh https://challenges.cloudflare.com; frame-src https://*.tradingview.com https://*.tradingview-widget.com https://www.youtube-nocookie.com https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<!-- /sec -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laboratório de modelos — Seven7</title>
+<!-- seo -->
+<meta name="description" content="Monte modelos de trading sistemático com 71 indicadores e teste com o método de López de Prado: validação cruzada combinatória purgada, Sharpe deflacionado e probabilidade de overfitting.">
+<link rel="canonical" href="https://seven7invest.com/lab.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Seven7">
+<meta property="og:title" content="Laboratório de modelos — Seven7">
+<meta property="og:description" content="Monte modelos de trading sistemático e teste com o método de López de Prado.">
+<meta property="og:url" content="https://seven7invest.com/lab.html">
+<meta property="og:image" content="https://seven7invest.com/og.png">
+<meta property="og:locale" content="pt_BR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#070b14">
+<!-- /seo -->
+<!-- pwa -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Seven7">
+<!-- /pwa -->
+<link rel="stylesheet" href="styles.css?v=104">
+</head>
+<body data-page="lab">
+<div id="nav-root"></div>
+
+<div class="page-hero">
+  <div class="kicker">Laboratório</div>
+  <h1>Monte um modelo. O teste diz se é sorte.</h1>
+  <p class="sub">Escolha um indicador e uma regra de entrada. O laboratório testa cada combinação de parâmetros em 10 anos de dados da Interactive Brokers, com o método de Marcos López de Prado, e diz se o resultado sobrevive fora da amostra.</p>
+</div>
+
+<section class="section">
+  <div id="labGate"></div>
+  <div id="labApp" hidden>
+    <div class="lab-grid">
+      <form id="labForm" class="chart-card lab-form" autocomplete="off"></form>
+      <div class="lab-side">
+        <div class="chart-card"><h3 class="lab-h3">Seus testes</h3><div id="labJobs"></div></div>
+      </div>
+    </div>
+    <div id="labResult"></div>
+  </div>
+</section>
+
+<section class="section section-alt">
+  <div class="section-head">
+    <h2>Como o laboratório testa</h2>
+    <p class="sub">O erro mais comum em backtest é testar muitas variações e ficar com a melhor: ela quase sempre é sorte. O método abaixo foi feito para pegar isso.</p>
+  </div>
+  <div class="lab-how">
+    <div><h3 class="lab-h3">1. Sem olhar o futuro</h3><p>O sinal aparece no fechamento e a entrada é na abertura do dia seguinte. Indicadores que por definição olham para a frente (Zig Zag, fractais) entram só na versão confirmada, com atraso.</p></div>
+    <div><h3 class="lab-h3">2. Barreira tripla</h3><p>Cada operação sai no alvo, no stop ou no limite de dias, o que vier primeiro. Alvo e stop são medidos em volatilidade do próprio ativo. Se os dois são tocados no mesmo dia, conta o stop.</p></div>
+    <div><h3 class="lab-h3">3. Validação cruzada combinatória purgada</h3><p>Os 10 anos viram 6 blocos. Em 15 divisões, a melhor combinação é escolhida só nos blocos de treino e medida nos de teste. Os dias colados ao teste são descartados do treino (purga e embargo) para não vazar informação. Isso gera 5 históricos completos fora da amostra.</p></div>
+    <div><h3 class="lab-h3">4. Sharpe deflacionado e PBO</h3><p>Quanto mais combinações você testa, maior o Sharpe que aparece por acaso. O Sharpe deflacionado desconta isso. A PBO mede com que frequência a melhor combinação no treino fica abaixo da mediana no teste.</p></div>
+  </div>
+  <p class="muted-note lab-note">Aprovado = Sharpe deflacionado ≥ 0,95, PBO ≤ 30%, pelo menos 30 operações e Sharpe positivo em pelo menos 75% dos caminhos fora da amostra. Essas regras foram fixadas antes de qualquer teste. Resultado de backtest não garante resultado futuro.</p>
+</section>
+
+<div id="footer-root"></div>
+<script src="app.js?v=113"></script>
+<script src="lab.js?v=1"></script>
+</body>
+</html>
