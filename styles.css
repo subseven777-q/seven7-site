@@ -1980,3 +1980,40 @@ ol.lab-how li .lab-h3::before{content:counter(passo) ". "}
 .lab-dado .lab-tab-wrap{margin-top:8px}
 .lab-alertas{margin:0 0 12px;padding:10px 14px;border-radius:8px;border-left:3px solid var(--c-amber,#c98a1b);background:color-mix(in srgb,var(--c-amber,#c98a1b) 8%,transparent);font-size:13.5px}
 .lab-alertas ul{margin:6px 0 0;padding-left:18px;color:var(--ink-2)}
+/* ---- Terminal: regimes de volatilidade (RGM, RMAP, RGI, RGD) ---- */
+.rg-chip{display:inline-block;color:var(--rg);border:1px solid var(--rg);padding:0 6px;font-weight:700;font-size:11px;line-height:16px;white-space:nowrap}
+.rg-chip small{color:inherit;opacity:.75;font-weight:600}
+.rg-head{display:grid;grid-template-columns:minmax(130px,auto) minmax(160px,1fr) auto;gap:10px 16px;align-items:center;padding:4px 2px 8px;border-bottom:1px solid var(--t-line)}
+.rg-big small{display:block;color:var(--t-dim);font-size:10px;letter-spacing:.04em}
+.rg-big b{display:block;color:var(--rg);font-size:26px;line-height:1.05;font-weight:800}
+.rg-big span{color:var(--t-dim);font-size:11px}
+.rg-pb{display:grid;grid-template-columns:44px 1fr 34px;gap:6px;align-items:center;font-size:11px;color:var(--t-dim)}
+.rg-pb i{height:7px;background:#15181d;display:block}.rg-pb i b{display:block;height:100%}
+.rg-pb em{font-style:normal;text-align:right;color:var(--t-ink);font-variant-numeric:tabular-nums}
+.rg-kpis{display:grid;grid-template-columns:repeat(2,auto);gap:4px 14px}
+.rg-kpis small{display:block;color:var(--t-dim);font-size:10px}.rg-kpis b{font-size:15px;font-variant-numeric:tabular-nums}
+.rg-info{font-size:11px;color:var(--t-ink);min-height:18px;padding:4px 2px 2px;font-variant-numeric:tabular-nums}
+.rg-cv{display:block;width:100%;height:230px;cursor:crosshair}
+.term-panel.max .rg-cv{height:340px}
+.rg-leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--t-dim);margin:4px 0 6px}
+.rg-leg i{display:inline-block;width:10px;height:10px;border:1px solid;vertical-align:-1px;margin-right:4px}
+.rg-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 14px}
+.rg-mx td.num{color:#fff}
+.rg-hip{font-size:12px;border-left:3px solid;padding:4px 8px;margin:8px 0 0;color:var(--t-ink)}
+.rg-hip.ok{border-color:var(--t-ok)}.rg-hip.no{border-color:var(--t-at)}
+.rg-amp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:2px 0 4px}
+.rg-amp div{border:1px solid var(--t-line);border-top:3px solid var(--rg);padding:6px 8px;background:#0e1114}
+.rg-amp b{display:block;font-size:20px;color:var(--rg);font-variant-numeric:tabular-nums}
+.rg-amp span{display:block;font-size:11px;color:var(--t-ink)}.rg-amp small{color:var(--t-dim);font-size:10px}
+.rg-ampcv{display:block;width:100%;height:70px}
+.rg-mud{display:flex;flex-wrap:wrap;gap:4px}
+.rg-tile{border:1px solid var(--rg);color:var(--rg)!important;padding:1px 6px;font-size:11px;font-weight:700;text-decoration:none}
+.rg-sort{cursor:pointer;user-select:none;white-space:nowrap}.rg-sort:hover{color:var(--t-amber)}
+.rg-tb td{white-space:nowrap}
+.rg-igrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px}
+.rg-iblk{border:1px solid var(--t-line);padding:6px;background:#0e1114;min-width:0}
+.rg-ihead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
+.rg-icv{height:170px}
+.rg-doc p,.rg-doc li{font-size:12px;line-height:1.55;color:var(--t-ink);max-width:78ch}
+.rg-doc ol,.rg-doc ul{padding-left:18px;margin:4px 0}
+@media (max-width:720px){.rg-head{grid-template-columns:1fr}.rg-cv{height:200px}}

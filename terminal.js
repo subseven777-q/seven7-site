@@ -7,7 +7,7 @@
   "use strict";
   const $ = (s, r = document) => r.querySelector(s);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  let API = null, ROOT = null, NEWS = null, MACRO = null, INTRA = {}, SIGS = null, PF = null, REGIME = null, HEDGES = null, SECTS = null;
+  let API = null, ROOT = null, NEWS = null, MACRO = null, INTRA = {}, SIGS = null, PF = null, REGIME = null, HEDGES = null, SECTS = null, REGS = null, RGID = null;
   const LS = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
                set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sem storage: segue sem salvar */ } } };
   const PT = () => !API || API.lang !== "en";
@@ -64,6 +64,8 @@
     }
     try { const r = await fetch(`data/regime.json?t=${Math.floor(Date.now() / 60000)}`); REGIME = r.ok ? await r.json() : null; } catch (e) { REGIME = null; }
     try { const r = await fetch(`data/sectors.json?t=${Math.floor(Date.now() / 60000)}`); SECTS = r.ok ? await r.json() : null; } catch (e) { SECTS = null; }
+    try { const r = await fetch(`data/regimes.json?t=${Math.floor(Date.now() / 600000)}`); REGS = r.ok ? await r.json() : null; } catch (e) { REGS = null; }
+    try { const r = await fetch(`data/regime_intradiario.json?t=${Math.floor(Date.now() / 60000)}`); RGID = r.ok ? await r.json() : null; } catch (e) { RGID = null; }
     HEDGES = null;
     if (API.sb && API.member && !API.preview) {
       try { const { data } = await API.sb.from("signals").select("ticker,state,pct_in_range,price").in("ticker", ["__HEDGE__", "__HEDGE_BR__"]); HEDGES = data || null; }
@@ -285,6 +287,9 @@
           <tr><td>${tx("Volatilidade 20 dias", "20-day volatility")}<br>${bar(R.vol20, Math.max(R.vol20, R.vol252) * 1.1)}</td><td class="num ${R.vol20 > R.vol252 * 1.3 ? "dn" : ""}">${nf(R.vol20, 1)}%</td></tr>
           <tr><td>${tx("Volatilidade 1 ano", "1-year volatility")}<br>${bar(R.vol252, Math.max(R.vol20, R.vol252) * 1.1)}</td><td class="num">${nf(R.vol252, 1)}%</td></tr>
           <tr><td>${tx("Retorno 20 dias", "20-day return")} <small>${esc(R.index)}</small></td><td class="num ${cls(R.ret20)}">${pct(R.ret20, 1)}</td></tr>
+          ${(() => { const H = REGS && REGS.mercados && REGS.mercados[k]; const ia = H && H.ativos[H.indice]; const q = ia && ia.quinzena; if (!q) return "";
+            const n = H.n, hi = Object.values(H.ativos).filter(x => x.quinzena && x.quinzena.e === 2).length;
+            return `<tr><td>${tx("Regime de volatilidade", "Volatility regime")} <small>${esc(H.indice)}</small><br><small>${tx(`há ${q.dias} d · ${nf(hi / n * 100, 0)}% dos ativos em alta · `, `${q.dias} d · ${nf(hi / n * 100, 0)}% of assets high · `)}<a class="term-tk" data-go="${esc(H.indice)} RGM">RGM</a> · <a class="term-tk" data-go="RMAP ${k}">RMAP</a></small></td><td class="num">${rgChip(q.e)}</td></tr>`; })()}
           ${b ? `<tr><td>${tx("Amplitude hoje", "Breadth today")}<br><small>${b.up} ▲ · ${b.dn} ▼ · ${tx("média", "avg")} ${pct(b.avg, 2)}</small></td><td class="num">${nf(b.pct, 0)}%</td></tr>` : ""}
           ${at != null ? `<tr><td>${tx("Markov 3: sinais ativos", "Markov 3: active signals")}<br><small>${wt} ${tx("aguardando", "waiting")} · <a class="term-tk" data-go="SIG ${k}">SIG ${k}</a></small></td><td class="num">${at}</td></tr>` : ""}
           ${h ? `<tr><td>${tx("Proteção recomendada", "Recommended hedge")}<br><small>${k === "BR" ? "DOLA11" : "KMLM"}${h.price ? " · " + nf(h.price) : ""}</small></td><td class="num">${nf(h.pct_in_range, 0)}%</td></tr>` : ""}
@@ -348,6 +353,194 @@
       const alvo = host.querySelector(`.sx-row[data-sec="${CSS.escape(r.dataset.sec)}"]`); if (alvo && r.classList.contains("sx-bar")) alvo.scrollIntoView({ block: "nearest" });
     });
   }
+  // ================= REGIMES DE VOLATILIDADE (RGM, RMAP, RGI) =================
+  // Cadeia de Markov oculta de 3 estados (baixa, média, alta) calibrada no próprio ativo e filtrada dia a dia sem
+  // olhar o futuro (build_regimes.py / regime/markov.py). Cores do modelo original: verde, laranja, vermelho.
+  const RGC = ["#3FB950", "#D29922", "#F85149"], RGM_BG = ["#1A3D1A", "#3D3319", "#3D1A1A"];
+  const RGN = () => [tx("Baixa", "Low"), tx("Média", "Mid"), tx("Alta", "High")];
+  const RG_ST = { h: "quinzena", sort: "e", dir: -1 };
+  const RG_DET = {};
+  const HZ = () => ({ quinzena: tx("Quinzena", "2 weeks"), barra: tx("Barra a barra", "Bar by bar") });
+  const rgAlias = s => ({ IBOV: "BOVA11", "BMFBOVESPA:IBOV": "BOVA11", SPX: "SPY", ES: "SPY", NDX: "QQQ", NQ: "QQQ", SMLL: "SMAL11" }[s] || s.replace(/^.*:/, ""));
+  const rgChip = (e, extra = "") => e == null ? "—" : `<span class="rg-chip" style="--rg:${RGC[e]}">${RGN()[e]}${extra}</span>`;
+  const dBR = s => (s ? s.split("-").reverse().slice(0, 2).join("/") : "");
+  async function rgDet(tk) {
+    const k = tk + ":" + Math.floor(Date.now() / 600000);
+    if (RG_DET[k]) return RG_DET[k];
+    const r = await fetch(`data/regimes/${encodeURIComponent(tk)}.json?t=${Math.floor(Date.now() / 600000)}`);
+    if (!r.ok) return null;
+    return (RG_DET[k] = await r.json());
+  }
+  // gráfico: velas sobre o fundo pintado com o regime de cada barra + faixa de probabilidades
+  function rgDraw(cv, B, E, P, info, labels) {
+    const W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+    const dpr = window.devicePixelRatio || 1; cv.width = W * dpr; cv.height = H * dpr;
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const AX = 48, PH = 12, LB = 14, ch = H - PH - LB - 4, pw = W - AX;
+    const N = B.c.length, bw = pw / N;
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < N; i++) { if (B.l[i] < lo) lo = B.l[i]; if (B.h[i] > hi) hi = B.h[i]; }
+    const pad = (hi - lo) * 0.06 || 1; lo -= pad; hi += pad;
+    const y = v => (hi - v) / (hi - lo) * ch;
+    for (let i = 0; i < N; i++) {
+      const x = i * bw;
+      if (E[i] != null) { g.fillStyle = RGM_BG[E[i]]; g.fillRect(x, 0, bw + 0.5, ch); }
+      const p = P[i];
+      if (p && p[0] != null) { let yy = ch + 3; for (let k = 2; k >= 0; k--) { const hh = p[k] * PH; g.fillStyle = RGC[k]; g.fillRect(x, yy, bw + 0.5, hh); yy += hh; } }
+    }
+    for (let i = 0; i < N; i++) {
+      const x = i * bw + bw / 2, up = B.c[i] >= B.o[i];
+      g.strokeStyle = g.fillStyle = up ? "#e6edf3" : "#7d8590";
+      g.beginPath(); g.moveTo(Math.round(x) + 0.5, y(B.h[i])); g.lineTo(Math.round(x) + 0.5, y(B.l[i])); g.stroke();
+      const t = y(Math.max(B.o[i], B.c[i])), b = y(Math.min(B.o[i], B.c[i])), w = Math.max(1, bw * 0.62);
+      if (up) g.fillRect(x - w / 2, t, w, Math.max(1, b - t)); else { g.fillStyle = "#30363d"; g.fillRect(x - w / 2, t, w, Math.max(1, b - t)); g.strokeRect(x - w / 2 + 0.5, t + 0.5, w - 1, Math.max(1, b - t) - 1); }
+    }
+    g.fillStyle = "#8a8f98"; g.font = "10px ui-monospace,Menlo,Consolas,monospace"; g.textAlign = "left";
+    [hi - pad, (hi + lo) / 2, lo + pad].forEach(v => g.fillText(nf(v, v > 1000 ? 0 : 2), pw + 4, y(v) + 3));
+    g.fillStyle = "#e8e8e8"; g.fillText(nf(B.c[N - 1], 2), pw + 4, Math.min(ch - 2, Math.max(9, y(B.c[N - 1]) + 3)));
+    g.fillStyle = "#8a8f98"; g.textAlign = "center";
+    [0, Math.floor(N / 2), N - 1].forEach((i, j) => { g.textAlign = ["left", "center", "right"][j]; g.fillText(labels[i], j === 2 ? pw : i * bw + (j ? bw / 2 : 0), H - 2); });
+    cv.onmousemove = ev => {
+      const r = cv.getBoundingClientRect(), i = Math.floor((ev.clientX - r.left) / bw);
+      if (i < 0 || i >= N || !info) return;
+      const p = P[i] || [];
+      info.innerHTML = `${esc(labels[i])} · O ${nf(B.o[i])} H ${nf(B.h[i])} L ${nf(B.l[i])} C ${nf(B.c[i])} · ${rgChip(E[i])}${p[0] != null ? ` <span class="term-dim">${p.map((v, k) => `${RGN()[k][0]} ${nf(v * 100, 0)}%`).join(" · ")}</span>` : ""}`;
+    };
+    cv.onmouseleave = () => { if (info) info.innerHTML = info.dataset.base || ""; };
+  }
+  function rgMatriz(A) {
+    return `<table class="term-table rg-mx"><thead><tr><th>${tx("de ↓ para →", "from ↓ to →")}</th>${RGN().map((n, k) => `<th class="num" style="color:${RGC[k]}">${n}</th>`).join("")}</tr></thead>
+      <tbody>${A.map((row, i) => `<tr><td style="color:${RGC[i]}">${RGN()[i]}</td>${row.map((v, j) => `<td class="num" style="background:rgba(255,176,0,${(v * 0.5).toFixed(2)})">${nf(v * 100, 0)}%</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  }
+  async function rgmFn(host, arg) {
+    const tk = rgAlias((arg || "SPY").toUpperCase().split(/\s+/)[0]);
+    host.innerHTML = `<div class="term-empty">${tx("Carregando regime de", "Loading regime for")} ${esc(tk)}…</div>`;
+    let D = null; try { D = await rgDet(tk); } catch (e) { D = null; }
+    if (!D) { host.innerHTML = `<div class="term-empty">${tx(`Sem regime para ${esc(tk)}. Cobertura: ações do S&amp;P 100, ETFs de setores e multiativos (EUA) e ações do IBrX, BOVA11 e SMAL11 (B3). Veja <a class="term-tk" data-go="RMAP">RMAP</a>.`, `No regime for ${esc(tk)}. Coverage: S&amp;P 100 stocks, sector and multi-asset ETFs (US) and IBrX stocks, BOVA11 and SMAL11 (B3). See <a class="term-tk" data-go="RMAP">RMAP</a>.`)}</div>`; return; }
+    const hz = D.h[RG_ST.h] ? RG_ST.h : Object.keys(D.h)[0], X = D.h[hz], a = X.atual, par = X.parametros, st = X.estatisticas;
+    const n = Math.min(D.barras.c.length, host.clientWidth > 700 ? 250 : 120), cut = o => o.slice(-n);
+    const B = { o: cut(D.barras.o), h: cut(D.barras.h), l: cut(D.barras.l), c: cut(D.barras.c) };
+    const lab = cut(D.barras.d).map(dBR);
+    const probs = a.p.map((v, k) => `<div class="rg-pb"><span>${RGN()[k]}</span><i><b style="width:${v * 100}%;background:${RGC[k]}"></b></i><em>${nf(v * 100, 0)}%</em></div>`).join("");
+    const pr = st.por_regime;
+    const linha = (rot, f) => `<tr><td>${rot}</td>${pr.map(L => `<td class="num">${L.n >= 5 ? f(L) : "—"}</td>`).join("")}</tr>`;
+    const vs = pr.map(L => L.vol_barra_seguinte);
+    host.innerHTML = `<div class="term-tools">${Object.entries(HZ()).map(([k, v]) => `<button class="term-chip rg-hz ${k === hz ? "on" : ""}" data-hz="${k}">${v}</button>`).join("")}
+        <span class="term-asof">${esc(tk)}${D.nome ? " · " + esc(D.nome) : ""} · ${D.mercado === "BR" ? "B3" : tx("EUA", "US")} · ${dBR(D.resumo.data)}</span></div>
+      <div class="term-scroll">
+        <div class="rg-head" style="--rg:${RGC[a.e]}"><div class="rg-big"><small>${tx("Regime de volatilidade", "Volatility regime")}</small><b>${RGN()[a.e]}</b>
+          <span>${tx(`há ${a.dias} ${a.dias === 1 ? "dia" : "dias"} · desde ${dBR(a.desde)}`, `${a.dias} ${a.dias === 1 ? "day" : "days"} · since ${dBR(a.desde)}`)}</span></div>
+          <div class="rg-probs">${probs}</div>
+          <div class="rg-kpis"><div><small>${tx("Alta vol. amanhã", "High vol tomorrow")}</small><b>${nf(a.alta_amanha * 100, 0)}%</b></div>
+            <div><small>${tx("Fica no regime", "Stays in regime")}</small><b>${nf(par.A[a.e][a.e] * 100, 0)}%</b></div>
+            <div><small>${tx("Duração esperada", "Expected length")}</small><b>${nf(par.duracao[a.e], 1)} ${tx("d", "d")}</b></div>
+            <div><small>${tx("Vol. 20 dias", "20d vol")}</small><b>${nf(D.resumo.vol20, 0)}%</b></div></div></div>
+        <div class="rg-info" data-base=""></div>
+        <canvas class="rg-cv" aria-label="${tx("Gráfico de preço com o fundo colorido pelo regime de cada dia", "Price chart with background colored by each day's regime")}"></canvas>
+        <div class="rg-leg">${RGN().map((r, k) => `<span><i style="background:${RGM_BG[k]};border-color:${RGC[k]}"></i>${r}</span>`).join("")}<span class="term-dim">${tx("faixa de baixo: probabilidade de cada regime", "bottom strip: probability of each regime")}</span></div>
+        <div class="rg-cols"><div><div class="term-sub">${tx("Matriz de transição (dia a dia)", "Transition matrix (day to day)")}</div>${rgMatriz(par.A)}
+            <table class="term-table"><tbody><tr><td>${tx("Duração esperada", "Expected length")}</td>${par.duracao.map(v => `<td class="num">${nf(v, 1)} d</td>`).join("")}</tr>
+            <tr><td>${tx("Fatia de longo prazo", "Long-run share")}</td>${par.estacionaria.map(v => `<td class="num">${nf(v * 100, 0)}%</td>`).join("")}</tr>
+            <tr><td>${tx("Volatilidade típica", "Typical volatility")} <small>${hz === "barra" ? tx("amplitude do dia", "daily range") : tx("média 10 dias", "10-day avg")}</small></td>${par.mu.map((m, k) => `<td class="num">${nf(m * 100, 2)}% <small>±${nf(par.sd[k] * 100, 2)}</small></td>`).join("")}</tr></tbody></table></div>
+          <div><div class="term-sub">${tx("O dia seguinte em cada regime", "The next day in each regime")} <small class="term-dim">${tx(`desde ${dBR(st.inicio)}/${(st.inicio || "").slice(0, 4)} · ${st.dias} dias`, `since ${st.inicio} · ${st.dias} days`)}</small></div>
+            <table class="term-table rg-st"><thead><tr><th></th>${pr.map(L => `<th class="num">${rgChip(L.regime)}</th>`).join("")}</tr></thead><tbody>
+            ${linha(tx("Tempo no regime", "Time in regime"), L => nf(L.pct_tempo, 0) + "%")}
+            ${linha(tx("Vol. da barra seguinte", "Next bar's volatility"), L => nf(L.vol_barra_seguinte, 2) + "%")}
+            ${linha(tx("Vol. anualizada", "Annualized vol"), L => nf(L.vol_anual, 0) + "%")}
+            ${linha(tx("Retorno anualizado", "Annualized return"), L => `<span class="${cls(L.ret_anual)}">${pct(L.ret_anual, 0)}</span>`)}
+            ${linha("Sharpe", L => nf(L.sharpe, 2))}
+            ${linha(tx("Dias positivos", "Up days"), L => nf(L.pct_pos, 0) + "%")}
+            ${linha(tx("Pior dia", "Worst day"), L => `<span class="dn">${pct(L.pior_dia, 1)}</span>`)}
+            ${linha(tx("Duração média observada", "Avg observed length"), L => nf(L.duracao_media, 1) + " d")}</tbody></table>
+            <p class="rg-hip ${st.hipotese_ok ? "ok" : "no"}">${st.hipotese_ok
+              ? tx(`Hipótese confirmada neste ativo: a volatilidade se agrupa. Depois de um dia de regime alto, o dia seguinte oscila ${nf(vs[2] / vs[0], 1)}× mais que depois de um dia de regime baixo.`, `Hypothesis holds here: volatility clusters. After a high-regime day, the next day moves ${nf(vs[2] / vs[0], 1)}× more than after a low-regime day.`)
+              : tx("Hipótese não confirmada neste ativo: a volatilidade do dia seguinte não cresce de baixa para alta. Trate o regime como descrição, não como previsão.", "Hypothesis fails here: next-day volatility doesn't rise from low to high. Treat the regime as description, not forecast.")}
+              ${tx(" O regime mede risco, não direção: o retorno por regime não tem ordem estável e não é sinal de compra ou venda.", " The regime measures risk, not direction: returns by regime have no stable order and are not a buy or sell signal.")}</p></div></div>
+        <div class="term-foot">${tx(`Cadeia de Markov oculta de 3 estados. Observação: ${hz === "barra" ? "amplitude do dia ((máx − mín) ÷ fechamento)" : "média da amplitude dos últimos 10 dias"}. Calibrada no último ano do próprio ativo (percentis 33 e 67, então "alta" é alta em relação a esse ano), recalibrada a cada 21 dias e filtrada dia a dia só com o que se sabia em cada fechamento. Fonte: ${D.mercado === "BR" ? "Yahoo Finance" : "Interactive Brokers (base certificada)"}.`,
+          `3-state hidden Markov chain. Observation: ${hz === "barra" ? "daily range ((high − low) ÷ close)" : "10-day average daily range"}. Calibrated on the asset's last year (33rd/67th percentiles, so "high" is relative to that year), recalibrated every 21 days and filtered day by day using only what was known at each close. Source: ${D.mercado === "BR" ? "Yahoo Finance" : "Interactive Brokers (certified base)"}.`)}${(D.descartadas || []).length ? tx(` Barras descartadas por preço impossível na fonte (não corrigidas): ${D.descartadas.map(x => x.split("-").reverse().join("/")).join(", ")}.`, ` Bars dropped for impossible prices at the source (not corrected): ${D.descartadas.join(", ")}.`) : ""} <a class="term-tk" data-go="RGD">RGD</a></div></div>`;
+    const info = host.querySelector(".rg-info"), cv = host.querySelector(".rg-cv");
+    info.dataset.base = info.innerHTML = tx("Passe o mouse no gráfico para ver o regime de cada dia.", "Hover the chart to see each day's regime.");
+    rgDraw(cv, B, cut(X.e), cut(X.p), info, lab);
+    host.querySelectorAll(".rg-hz").forEach(b => b.onclick = e => { e.stopPropagation(); RG_ST.h = b.dataset.hz; rgmFn(host, tk); });
+  }
+  // RMAP: o mercado inteiro por regime
+  function rmapFn(host, arg) {
+    const mk = (arg || "").toUpperCase().includes("US") ? "US" : "BR";
+    const M = REGS && REGS.mercados && REGS.mercados[mk];
+    if (!M) { host.innerHTML = missing(tx("O mapa de regimes", "The regime map")); return; }
+    const hz = RG_ST.h, at = Object.entries(M.ativos).filter(([, v]) => v[hz]).map(([tk, v]) => ({ tk, ...v, r: v[hz] }));
+    const cont = [0, 1, 2].map(k => at.filter(x => x.r.e === k).length);
+    const key = { tk: x => x.tk, e: x => x.r.e * 1000 + x.r.p[x.r.e] * 10 - x.r.dias / 1000, dias: x => x.r.dias, am: x => x.r.alta_amanha, vol: x => x.vol20 ?? -1, ret: x => x.ret20 ?? -999, set: x => x.setor || "~" };
+    const f = key[RG_ST.sort] || key.e;
+    at.sort((a, b) => { const A = f(a), B = f(b); return (A > B ? 1 : A < B ? -1 : 0) * RG_ST.dir; });
+    const mud = at.filter(x => x.r.dias === 1);
+    const amp = (M.amplitude || {})[hz];
+    const th = (k, l, c = "num") => `<th class="${c} rg-sort" data-k="${k}">${l}${RG_ST.sort === k ? (RG_ST.dir < 0 ? " ▾" : " ▴") : ""}</th>`;
+    host.innerHTML = `<div class="term-tools">${["BR", "US"].map(m => `<button class="term-chip ${m === mk ? "on" : ""}" data-go="RMAP ${m}">${m === "BR" ? "Brasil" : tx("EUA", "US")}</button>`).join("")}
+        <span class="sx-sep"></span>${Object.entries(HZ()).map(([k, v]) => `<button class="term-chip rg-hz ${k === hz ? "on" : ""}" data-hz="${k}">${v}</button>`).join("")}
+        <span class="term-asof">${at.length} ${tx("ativos", "assets")} · ${ago(REGS.gerado)}</span></div>
+      <div class="term-scroll">
+        <div class="rg-amp">${[2, 1, 0].map(k => `<div style="--rg:${RGC[k]}"><b>${nf(cont[k] / Math.max(1, at.length) * 100, 0)}%</b><span>${tx("em volatilidade", "in")} ${RGN()[k].toLowerCase()}${PT() ? "" : " vol"}</span><small>${cont[k]} ${tx("ativos", "assets")}</small></div>`).join("")}</div>
+        ${amp && amp.d ? `<div class="term-sub">${tx("Termômetro do mercado: % dos ativos em cada regime", "Market thermometer: % of assets in each regime")}</div><canvas class="rg-ampcv"></canvas>` : ""}
+        ${mud.length ? `<div class="term-sub">${tx("Mudaram de regime no último pregão", "Changed regime in the last session")} (${mud.length})</div>
+          <div class="rg-mud">${mud.slice(0, 40).map(x => `<a class="term-tk rg-tile" data-go="${x.tk} RGM" style="--rg:${RGC[x.r.e]}">${esc(x.tk)}</a>`).join("")}</div>` : ""}
+        <div class="term-sub">${tx("Todos os ativos", "All assets")}</div>
+        <table class="term-table rg-tb"><thead><tr>${th("tk", tx("Ativo", "Asset"), "")}${th("set", tx("Setor", "Sector"), "")}${th("e", "Regime", "")}${th("dias", tx("Dias", "Days"))}${th("am", tx("Alta amanhã", "High tmrw"))}${th("vol", tx("Vol 20d", "20d vol"))}${th("ret", tx("Ret 20d", "20d ret"))}</tr></thead>
+          <tbody>${at.map(x => `<tr><td><a class="term-tk" data-go="${x.tk} RGM">${esc(x.tk)}</a> <small>${esc((x.nome || "").slice(0, 24))}</small></td><td><small>${esc(x.setor || "")}</small></td>
+            <td>${rgChip(x.r.e, ` <small>${nf(x.r.p[x.r.e] * 100, 0)}%</small>`)}</td><td class="num">${x.r.dias}</td><td class="num">${nf(x.r.alta_amanha * 100, 0)}%</td>
+            <td class="num">${nf(x.vol20, 0)}%</td><td class="num ${cls(x.ret20)}">${pct(x.ret20, 1)}</td></tr>`).join("")}</tbody></table>
+        <div class="term-foot">${tx("Cada ativo tem o próprio modelo, calibrado no seu último ano: \"alta\" quer dizer volatilidade alta para aquele ativo, não comparada aos outros. Alta amanhã: probabilidade de o próximo pregão estar no regime alto, pela matriz de transição. Clique num ativo para o detalhe (RGM).",
+          "Each asset has its own model, calibrated on its last year: \"high\" means high volatility for that asset, not versus others. High tomorrow: probability the next session is in the high regime, from the transition matrix. Click an asset for detail (RGM).")}</div></div>`;
+    if (amp && amp.d) {
+      const cv = host.querySelector(".rg-ampcv"), W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const N = amp.d.length, bw = W / N;
+      for (let i = 0; i < N; i++) { let y0 = 0; [2, 1, 0].forEach(k => { const h = amp["r" + k][i] / 100 * (H - 12); g.fillStyle = RGC[k]; g.globalAlpha = k === 1 ? 0.55 : 0.8; g.fillRect(i * bw, y0, bw + 0.5, h); y0 += h; }); }
+      g.globalAlpha = 1; g.fillStyle = "#8a8f98"; g.font = "10px ui-monospace,Menlo,Consolas,monospace";
+      g.textAlign = "left"; g.fillText(dBR(amp.d[0]), 0, H - 1); g.textAlign = "right"; g.fillText(dBR(amp.d[N - 1]), W, H - 1);
+    }
+    host.querySelectorAll(".rg-hz").forEach(b => b.onclick = e => { e.stopPropagation(); RG_ST.h = b.dataset.hz; rmapFn(host, mk); });
+    host.querySelectorAll(".rg-sort").forEach(b => b.onclick = e => { e.stopPropagation(); const k = b.dataset.k; RG_ST.dir = RG_ST.sort === k ? -RG_ST.dir : (k === "tk" || k === "set" ? 1 : -1); RG_ST.sort = k; rmapFn(host, mk); });
+  }
+  // RGI: o painel ao vivo dos vídeos, em barras de 5 min, para os índices
+  function rgiFn(host, arg) {
+    const want = (arg || "").toUpperCase();
+    if (!RGID || (!RGID.US && !RGID.BR)) { host.innerHTML = missing(tx("O regime intradiário", "The intraday regime")); return; }
+    const mks = want.includes("US") ? ["US"] : want.includes("BR") ? ["BR"] : ["BR", "US"];
+    const itens = mks.flatMap(m => Object.entries(RGID[m] || {}).map(([tk, v]) => ({ m, tk, v })));
+    host.innerHTML = `<div class="term-tools">${[["", tx("Todos", "All")], ["BR", "Brasil"], ["US", tx("EUA", "US")]].map(([k, l]) => `<button class="term-chip ${k === (mks.length > 1 ? "" : mks[0]) ? "on" : ""}" data-go="RGI ${k}">${l}</button>`).join("")}
+        <span class="term-asof">${tx("barras de 5 min", "5-min bars")} · ${ago(RGID.gerado)}</span></div>
+      <div class="term-scroll"><div class="rg-igrid">${itens.map((x, i) => { const a = x.v.atual;
+        return `<div class="rg-iblk"><div class="rg-ihead"><a class="term-tk" data-go="${x.tk} RGM">${esc(x.tk)}</a> ${rgChip(a.e, ` <small>${nf(a.p[a.e] * 100, 0)}%</small>`)}
+          <span class="term-dim">${dBR(x.v.dia)} ${esc(x.v.t[x.v.t.length - 1] || "")} · ${tx("alta na próxima barra", "high next bar")} ${nf(a.alta_prox * 100, 0)}%</span></div>
+          <div class="rg-info rg-iinfo" data-i="${i}"></div><canvas class="rg-cv rg-icv" data-i="${i}"></canvas></div>`; }).join("")}</div>
+        <div class="term-foot">${tx("Como no modelo original: calibrado nas 60 barras anteriores (≈ 5 h de pregão) e recalibrado a cada hora. Uma correção: a volatilidade de cada barra é comparada à do mesmo horário nos pregões anteriores, porque abertura e fechamento são sempre mais agitados; sem isso toda abertura sairia \"alta\". Fonte: Yahoo, atraso de até 15 min, atualizado a cada 15 min com o mercado aberto.",
+          "As in the original model: calibrated on the previous 60 bars (≈ 5 h of trading) and recalibrated hourly. One fix: each bar's volatility is compared with the same time of day in previous sessions, since the open and close are always busier; otherwise every open would read \"high\". Source: Yahoo, up to 15 min delayed, refreshed every 15 min while the market is open.")}</div></div>`;
+    host.querySelectorAll(".rg-icv").forEach(cv => {
+      const x = itens[+cv.dataset.i], v = x.v, info = host.querySelector(`.rg-iinfo[data-i="${cv.dataset.i}"]`);
+      info.dataset.base = info.innerHTML = tx("Passe o mouse nas barras.", "Hover the bars.");
+      rgDraw(cv, v, v.e, v.p, info, v.t);
+    });
+  }
+  function rgHelp(host) {
+    host.innerHTML = `<div class="term-scroll rg-doc">
+      <div class="term-sub">${tx("Hipótese econômica", "Economic hypothesis")}</div>
+      <p>${tx("A volatilidade se agrupa: dias agitados tendem a vir seguidos de dias agitados, e dias calmos de dias calmos (Mandelbrot, 1963; Engle, 1982). Se for verdade, o risco de amanhã é em parte previsível pelo de hoje, mesmo que a direção não seja. É isso que o modelo usa: ele não prevê se o preço sobe ou cai, mede em que regime de risco o ativo está e com que chance continua nele.",
+        "Volatility clusters: turbulent days tend to follow turbulent days, and calm follows calm (Mandelbrot, 1963; Engle, 1982). If so, tomorrow's risk is partly predictable from today's, even if direction isn't. That's what the model uses: it doesn't forecast up or down; it measures which risk regime the asset is in and how likely it is to stay.")}</p>
+      <p>${tx("Critério de refutação, conferido em cada ativo (RGM): a volatilidade do dia seguinte precisa crescer de baixa para média para alta. Se não crescer, o RGM avisa.", "Refutation test, checked per asset (RGM): next-day volatility must rise from low to mid to high. If it doesn't, RGM says so.")}</p>
+      <div class="term-sub">${tx("Como funciona", "How it works")}</div>
+      <ol><li>${tx("Observação: a amplitude de cada dia, (máxima − mínima) ÷ fechamento. No horizonte Quinzena, a média dos últimos 10 dias.", "Observation: each day's range, (high − low) ÷ close. On the 2-weeks horizon, the average of the last 10 days.")}</li>
+        <li>${tx("Calibração no último ano do ativo: os percentis 33 e 67 separam dias de volatilidade baixa, média e alta. Cada regime ganha uma média e um desvio (emissão gaussiana) e a matriz de transição vem da contagem de passagens de um regime para outro (máxima verossimilhança, com suavização de Laplace para nenhuma passagem ser impossível).", "Calibration on the asset's last year: the 33rd and 67th percentiles split low, mid and high-volatility days. Each regime gets a mean and deviation (Gaussian emission) and the transition matrix comes from counting moves between regimes (maximum likelihood, with Laplace smoothing so no move is impossible).")}</li>
+        <li>${tx("Filtro bayesiano a cada dia: prevê o regime pela matriz, mede a chance de cada regime ter produzido a volatilidade observada e atualiza as probabilidades. O regime exibido é o mais provável.", "Bayesian filter each day: predicts the regime from the matrix, measures how likely each regime was to produce the observed volatility, and updates the probabilities. The regime shown is the most likely one.")}</li>
+        <li>${tx("Sem olhar o futuro: recalibra a cada 21 dias usando só dias anteriores. O regime de cada dia do gráfico é o que o modelo dizia naquele fechamento. Isso é testado automaticamente.", "No look-ahead: recalibrates every 21 days using only prior days. Each day's regime on the chart is what the model said at that close. This is tested automatically.")}</li></ol>
+      <div class="term-sub">${tx("Limitações", "Limitations")}</div>
+      <ul><li>${tx("\"Alta\" é relativa ao último ano do próprio ativo. Depois de um ano muito calmo, um dia normal pode sair alto.", "\"High\" is relative to the asset's own last year. After a very calm year, a normal day can read high.")}</li>
+        <li>${tx("Os percentis assumem que cada regime ocupa cerca de um terço do tempo. Se um regime for raro, o modelo erra mais (em séries sintéticas, de 58% a 83% de acerto contra 33% do acaso).", "Percentiles assume each regime takes about a third of the time. If one is rare, the model errs more (on synthetic series, 58% to 83% accuracy versus 33% by chance).")}</li>
+        <li>${tx("Barra a barra muda de regime a cada 2 ou 3 dias; Quinzena dura semanas. Use Quinzena para decisões de posição e Barra a barra para o dia.", "Bar by bar switches every 2–3 days; 2 weeks lasts weeks. Use 2 weeks for position decisions and bar by bar for the day.")}</li>
+        <li>${tx("O retorno por regime não tem ordem estável. Não use o regime como sinal de compra ou venda; use para dimensionar risco e para ler backtests separando os resultados por regime.", "Returns by regime have no stable order. Don't use the regime as a buy or sell signal; use it to size risk and to read backtests split by regime.")}</li></ul>
+      <p class="term-foot">${tx("Modelo baseado na construção de Roman Paolucci (Quant Guild), com filtro em escala logarítmica, sem reiniciar as probabilidades a cada calibração, e correção de sazonalidade no intradiário.", "Model based on Roman Paolucci's build (Quant Guild), with a log-scale filter, no probability reset at each calibration, and an intraday seasonality fix.")}</p></div>`;
+  }
+
   const FN = {
     HELP: { g: 0, n: ["Ajuda — lista de funções", "Help — function list"], run: h => help(h) },
     WEI: { g: 1, n: ["Bolsas do mundo", "World equity indices"], run: h => quotes(h, [
@@ -397,12 +590,16 @@
     OPT: { g: 6, n: ["Otimização HRP (López de Prado)", "HRP optimization (López de Prado)"], run: qfn("hrp") },
     PCOR: { g: 6, n: ["Correlação entre seus ativos", "Correlation between your assets"], run: qfn("corr") },
     REG: { g: 6, n: ["Regime do mercado: estresse, volatilidade, amplitude e proteção", "Market regime: stress, volatility, breadth and hedge"], run: regFn },
+    RGM: { g: 7, t: 1, n: ["Regime de volatilidade do ativo (Markov oculto)", "Asset volatility regime (hidden Markov)"], run: rgmFn },
+    RMAP: { g: 7, a: "BR|US", n: ["Mapa de regimes: o mercado inteiro", "Regime map: the whole market"], run: rmapFn },
+    RGI: { g: 7, a: "BR|US", n: ["Regime ao vivo dos índices (barras de 5 min)", "Live index regime (5-min bars)"], run: rgiFn },
+    RGD: { g: 7, n: ["Como o modelo de regimes funciona (hipótese e limites)", "How the regime model works (hypothesis and limits)"], run: rgHelp },
   };
-  const GROUPS = [["Geral", "General"], ["Mercados", "Markets"], ["Notícias e agenda", "News & calendar"], ["Juros e macro", "Rates & macro"], ["Ativo (digite o código antes)", "Security (type the ticker first)"], ["Seven7", "Seven7"], ["Seu portfólio — quant", "Your portfolio — quant"]];
+  const GROUPS = [["Geral", "General"], ["Mercados", "Markets"], ["Notícias e agenda", "News & calendar"], ["Juros e macro", "Rates & macro"], ["Ativo (digite o código antes)", "Security (type the ticker first)"], ["Seven7", "Seven7"], ["Seu portfólio — quant", "Your portfolio — quant"], ["Regimes de volatilidade", "Volatility regimes"]];
   function help(host) {
-    host.innerHTML = `<div class="term-scroll"><p class="term-hint">${tx("Comece pela sua carteira: <b>PHLT</b> (nota e exames), <b>PRSK</b> (quem carrega o risco), <b>OPT</b> (pesos sugeridos), <b>REG</b> (regime do mercado). Para o mercado: <b>PETR4 GP</b>, <b>AAPL FA</b>, <b>TOP</b>, <b>ECO BR</b>. Um ativo sozinho abre o gráfico. Atalhos: <b>/</b> foca a barra · <b>Alt+1…4</b> escolhe o painel · <b>Esc</b> sai.",
-      "Start with your portfolio: <b>PHLT</b> (score and tests), <b>PRSK</b> (who carries the risk), <b>OPT</b> (suggested weights), <b>REG</b> (market regime). For markets: <b>PETR4 GP</b>, <b>AAPL FA</b>, <b>TOP</b>, <b>ECO BR</b>. A ticker alone opens the chart. Keys: <b>/</b> command bar · <b>Alt+1…4</b> pick panel · <b>Esc</b> leave.")}</p>
-      ${[6, 5, 0, 1, 2, 3, 4].map(gi => [GROUPS[gi], gi]).map(([g, gi]) => `<div class="term-sub">${tx(g[0], g[1])}</div><table class="term-table term-help"><tbody>${Object.entries(FN).filter(([, f]) => f.g === gi)
+    host.innerHTML = `<div class="term-scroll"><p class="term-hint">${tx("Comece pela sua carteira: <b>PHLT</b> (nota e exames), <b>PRSK</b> (quem carrega o risco), <b>OPT</b> (pesos sugeridos), <b>REG</b> (regime do mercado), <b>RMAP</b> e <b>PETR4 RGM</b> (regimes de volatilidade). Para o mercado: <b>PETR4 GP</b>, <b>AAPL FA</b>, <b>TOP</b>, <b>ECO BR</b>. Um ativo sozinho abre o gráfico. Atalhos: <b>/</b> foca a barra · <b>Alt+1…4</b> escolhe o painel · <b>Esc</b> sai.",
+      "Start with your portfolio: <b>PHLT</b> (score and tests), <b>PRSK</b> (who carries the risk), <b>OPT</b> (suggested weights), <b>REG</b> (market regime), <b>RMAP</b> and <b>PETR4 RGM</b> (volatility regimes). For markets: <b>PETR4 GP</b>, <b>AAPL FA</b>, <b>TOP</b>, <b>ECO BR</b>. A ticker alone opens the chart. Keys: <b>/</b> command bar · <b>Alt+1…4</b> pick panel · <b>Esc</b> leave.")}</p>
+      ${[6, 7, 5, 0, 1, 2, 3, 4].map(gi => [GROUPS[gi], gi]).map(([g, gi]) => `<div class="term-sub">${tx(g[0], g[1])}</div><table class="term-table term-help"><tbody>${Object.entries(FN).filter(([, f]) => f.g === gi)
         .map(([k, f]) => `<tr><td><a class="term-tk" data-go="${f.t ? "PETR4 " : ""}${k}">${k}</a></td><td>${tx(f.n[0], f.n[1])}</td><td class="term-dim">${f.t ? tx("&lt;ativo&gt; ", "&lt;ticker&gt; ") + k : k + (f.a ? " [" + f.a + "]" : "")}</td></tr>`).join("")}</tbody></table>`).join("")}
       <p class="term-foot">${tx("Limitações: cotações com atraso (B3 15 min; EUA conforme a fonte), notícias como manchete + link para o veículo, sem chat nem envio de ordens. Bolsa inteira e balanços vêm do TradingView.",
         "Limits: delayed quotes (B3 15 min; US per source), news as headline + link to the outlet, no chat or order entry. Whole-exchange data and financials come from TradingView.")}</p></div>`;
@@ -415,9 +612,10 @@
     ATIVO: [["GP", "PETR4"], ["DES", "PETR4"], ["FA", "PETR4"], ["CN", "PETR4"]],
     MACRO: [["BTMM"], ["ECO"], ["GC"], ["FX"]],
     SEVEN7: [["SIG"], ["REG"], ["PORT"], ["MOST"]],
+    REGIME: [["RGM", "BOVA11"], ["RGM", "SPY"], ["RGI"], ["RMAP", "BR"]],
   };
   let PANELS = null, FOCUS = 0;
-  const OWN = ["TOP", "BRN", "WN", "CB", "BTMM", "GC", "MOST", "SIG", "PORT", "HELP", "PHLT", "PRSK", "PDD", "FRONT", "OPT", "PCOR", "REG", "SECT"];   // painéis com dados Seven7
+  const OWN = ["TOP", "BRN", "WN", "CB", "BTMM", "GC", "MOST", "SIG", "PORT", "HELP", "PHLT", "PRSK", "PDD", "FRONT", "OPT", "PCOR", "REG", "SECT", "RGM", "RMAP", "RGI", "RGD"];   // painéis com dados Seven7
   const ownPanel = ([fn, a]) => OWN.includes(fn) || (fn === "CN" && isB3((a || "").toUpperCase()));
   function save() { LS.set("s7-term2", JSON.stringify({ p: PANELS, f: FOCUS })); }
   function shell() {
@@ -429,6 +627,7 @@
         <div class="term-clocks" id="termClocks"></div></div>
       <div class="term-quant" id="termQuant" aria-live="polite"></div>
       <div class="term-keys"><span class="tk-g">QUANT</span>${["PHLT", "PRSK", "PDD", "OPT", "FRONT", "PCOR", "REG", "SIG", "PORT"].map(k => `<button class="tk-q" data-go="${k}">${k}</button>`).join("")}
+        <span class="tk-g">REGIME</span>${["RMAP BR", "RMAP US", "RGI", "BOVA11 RGM", "SPY RGM", "RGD"].map(k => `<button data-go="${k}">${k}</button>`).join("")}
         <span class="tk-g">${tx("MERCADO", "MARKET")}</span>${["SECT BR", "SECT US", "WEI", "TOP", "ECO", "BTMM", "MOST", "HMAP BR", "EQS", "FX", "CMDTY", "HELP"].map(k => `<button data-go="${k}">${k}</button>`).join("")}
         <span class="tk-g">LAYOUT</span>${Object.keys(LAYOUTS).map(k => `<button class="term-lay" data-lay="${k}">${k}</button>`).join("")}</div>
       <div class="term-tape" id="termTape"></div>
