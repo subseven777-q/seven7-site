@@ -61,6 +61,14 @@
         <label class="lab-l">Ativos <select id="lfUni"><option value="sp100">Ações do S&amp;P 100</option><option value="etfs">ETFs (SPY, QQQ, IWM)</option><option value="lista">Escolher ativos</option></select></label>
         <label class="lab-l">Custo por lado (bps) <input id="lfCusto" value="5"></label>
       </div>
+      <fieldset class="lab-fs"><legend>Confluência <small>(opcional, até 2 filtros)</small></legend>
+        <p class="lab-formula">O sinal só vale se as condições abaixo forem verdadeiras no mesmo dia. Os parâmetros dos filtros são fixos e não aumentam o número de tentativas.</p>
+        <div id="lfFiltros"></div>
+        <button type="button" class="btn btn-ghost lab-add" id="lfAddF">Adicionar filtro</button></fieldset>
+      <fieldset class="lab-fs"><legend>Meta-labeling <small>(opcional)</small></legend>
+        <label class="lab-check"><input type="checkbox" id="lfMeta"> Filtrar os sinais com um segundo modelo (floresta aleatória)</label>
+        <p class="lab-formula">Em cada divisão da validação, um modelo aprende só com as operações do treino quais sinais costumam dar certo, a partir de 15 medidas do ativo e do mercado no dia do sinal. No teste, só ficam os sinais com chance estimada acima do limite. O resultado mostra o modelo com e sem esse filtro.</p>
+        <label class="lab-l" id="lfLimBox" hidden>Chance mínima para manter o sinal <select id="lfLim">${(CAT.robusto ? CAT.robusto.limiares : [0.5, 0.55, 0.6]).map(x => `<option value="${x}">${Math.round(x * 100)}%</option>`).join("")}</select></label></fieldset>
       <label class="lab-l" id="lfListaBox" hidden>Ativos (ex.: AAPL, MSFT, SPY) <input id="lfLista"></label>
       <label class="lab-l">Nome do teste <input id="lfNome" maxlength="80" placeholder="opcional"></label>
       <div class="lab-count" id="lfCount"></div>
@@ -68,8 +76,64 @@
       <p class="lab-msg" id="lfMsg" role="status"></p>`;
     $("#lfInd").onchange = troca; $("#lfRegra").onchange = trocaRegra; $("#lfUni").onchange = () => { $("#lfListaBox").hidden = $("#lfUni").value !== "lista"; };
     f.oninput = conta; f.onsubmit = envia;
+    $("#lfAddF").onclick = () => addFiltro(); $("#lfMeta").onchange = () => { $("#lfLimBox").hidden = !$("#lfMeta").checked; };
     $("#lfInd").value = "rsi"; troca();
   }
+  // ------------------------------------------------------------------ filtros de confluência
+  const CONDS = [["acima_nivel", "acima do nível"], ["abaixo_nivel", "abaixo do nível"], ["preco_acima", "preço acima da linha"],
+    ["preco_abaixo", "preço abaixo da linha"], ["acima_linha", "acima de outra linha"], ["abaixo_linha", "abaixo de outra linha"],
+    ["subindo", "subindo"], ["caindo", "caindo"]];
+  function opcoesInd(sel) {
+    const cats = {};
+    CAT.indicadores.forEach(i => (cats[i.categoria] = cats[i.categoria] || []).push(i));
+    return Object.entries(cats).map(([c, is]) => `<optgroup label="${esc(c)}">${is.map(i => `<option value="${i.id}"${i.id === sel ? " selected" : ""}>${esc(i.nome)}</option>`).join("")}</optgroup>`).join("");
+  }
+  function addFiltro(ini) {
+    const box = $("#lfFiltros"), max = (CAT.robusto && CAT.robusto.max_filtros) || 2;
+    if (box.children.length >= max) return;
+    const d = document.createElement("div"); d.className = "lab-filtro";
+    const i0 = ini || (box.children.length ? { ind: "adx", cond: "acima_nivel", nivel: 20 } : { ind: "sma", cond: "preco_acima", base: "mercado", params: { n: 200 } });
+    d.innerHTML = `<div class="lab-row">
+        <label class="lab-l">Onde <select data-f="base"><option value="ativo">No próprio ativo</option><option value="mercado"${i0.base === "mercado" ? " selected" : ""}>No mercado (SPY)</option></select></label>
+        <label class="lab-l">Indicador <select data-f="ind">${opcoesInd(i0.ind)}</select></label></div>
+      <div class="lab-row3"><label class="lab-l">Linha <select data-f="saida"></select></label>
+        <label class="lab-l">Condição <select data-f="cond">${CONDS.map(([v, t]) => `<option value="${v}"${v === i0.cond ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label class="lab-l" data-box="nivel">Nível <input data-f="nivel" value="${i0.nivel ?? ""}"></label>
+        <label class="lab-l" data-box="outra" hidden>Outra linha <select data-f="outra"></select></label></div>
+      <div class="lab-row3" data-box="params"></div>
+      <button type="button" class="lab-x">Remover filtro</button>`;
+    box.appendChild(d);
+    const q = k => d.querySelector(`[data-f="${k}"]`);
+    const condMuda = () => {
+      const c = q("cond").value;
+      d.querySelector('[data-box="nivel"]').hidden = !/_nivel$/.test(c);
+      d.querySelector('[data-box="outra"]').hidden = !/_linha$/.test(c);
+    };
+    const indMuda = () => {
+      const ind = IND[q("ind").value];
+      const ops = ind.saidas.map(x => `<option value="${x}">${esc(rot(x, ind))}</option>`).join("");
+      q("saida").innerHTML = ops; q("outra").innerHTML = ops;
+      if (ind.saidas.length > 1) q("outra").value = ind.saidas[1];
+      d.querySelector('[data-box="params"]').innerHTML = Object.entries(ind.params).map(([k, p]) =>
+        `<label class="lab-l">${esc(k)} <small>[${p[1]}–${p[2]}]</small><input data-fp="${esc(k)}" value="${(i0.ind === ind.id && i0.params && i0.params[k] != null) ? i0.params[k] : p[0]}"></label>`).join("");
+      condMuda();
+    };
+    q("ind").onchange = indMuda; q("cond").onchange = condMuda;
+    d.querySelector(".lab-x").onclick = () => { d.remove(); $("#lfAddF").hidden = false; };
+    indMuda();
+    $("#lfAddF").hidden = box.children.length >= max;
+  }
+  function filtros() {
+    return [...document.querySelectorAll("#lfFiltros .lab-filtro")].map(d => {
+      const q = k => d.querySelector(`[data-f="${k}"]`);
+      const f = { base: q("base").value, ind: q("ind").value, saida: q("saida").value, cond: q("cond").value, params: {} };
+      d.querySelectorAll("[data-fp]").forEach(i => { const v = lista(i.value)[0]; if (v != null) f.params[i.dataset.fp] = v; });
+      if (/_nivel$/.test(f.cond)) f.nivel = lista(q("nivel").value)[0] ?? 0;
+      if (/_linha$/.test(f.cond)) f.outra = q("outra").value;
+      return f;
+    });
+  }
+
   function troca() {
     const ind = IND[$("#lfInd").value];
     $("#lfFormula").innerHTML = esc(ind.formula) + (ind.atraso ? ` <b>Confirmado com ${ind.atraso} barra(s) de atraso (sem olhar o futuro).</b>` : "");
@@ -93,6 +157,8 @@
       espaco, pt: lista($("#lfPt").value).slice(0, 4), sl: lista($("#lfSl").value).slice(0, 4), max_barras: lista($("#lfMax").value).slice(0, 4),
       universo: $("#lfUni").value, custo_bps: +($("#lfCusto").value || 5) };
     if (r.outra) p.outra = r.outra;
+    const fs = filtros(); if (fs.length) p.filtros = fs;
+    if ($("#lfMeta").checked) p.meta = { limiar: +$("#lfLim").value };
     if (r.tipo === "cruza_nivel") p.nivel = lista($("#lfNivel").value).slice(0, 4);
     if (p.universo === "lista") p.tickers = $("#lfLista").value.split(/[,;\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean).slice(0, 40);
     return p;
@@ -151,7 +217,9 @@
     const cfg = Object.entries(r.config_recomendada).map(([k, x]) => `${esc(k)} = ${esc(x)}`).join(" · ");
     h.innerHTML = `<div class="chart-card lab-res">
       <div class="lab-res-head"><div><h3 class="lab-h3">${esc(j.nome || ind.nome)}</h3>
-        <p class="muted-note">${r.universo.n} ativos · ${esc(r.periodo[0])} a ${esc(r.periodo[1])} · ${r.n_configs} combinações · ${esc(r.dados)}</p></div>
+        <p class="muted-note">${r.universo.n} ativos · ${esc(r.periodo[0])} a ${esc(r.periodo[1])} · ${r.n_configs} combinações · ${esc(r.dados)}</p>
+        ${(r.filtros || []).length ? `<p class="lab-filtros-res"><b>Confluência:</b> ${r.filtros.map(esc).join(" e ")}</p>` : ""}
+        ${r.meta ? `<p class="lab-filtros-res"><b>Meta-labeling:</b> mantém sinais com chance ≥ ${nf(r.meta.limiar * 100, 0)}%. Os números abaixo já são com o filtro.</p>` : ""}</div>
         <div class="lab-verdict ${v.aprovado ? "ok" : "no"}">${v.aprovado ? "Aprovado" : "Reprovado"}</div></div>
       <ul class="lab-checks">${Object.entries(v.checks).map(([k, ok]) => `<li class="${ok ? "ok" : "no"}">${ok ? "✓" : "✗"} ${chk[k]}</li>`).join("")}</ul>
       <div class="lab-kpis">
@@ -166,12 +234,38 @@
       <div class="lab-curve">${curva(r.curva)}</div>
       <h4 class="lab-h4">Sharpe em cada caminho fora da amostra</h4>
       <div class="lab-bars">${o.sharpe_caminhos.map((s, i) => `<div class="lab-bar ${s > 0 ? "pos" : "neg"}" style="--h:${Math.min(100, Math.abs(s) * 50)}%"><span>${nf(s)}</span><small>C${i + 1}</small></div>`).join("")}</div>
+      ${metaHtml(r)}
       <p class="lab-cfg"><b>Combinação mais escolhida no treino</b> (${r.vezes_escolhida} de ${r.divisoes} divisões): ${cfg}</p>
       <p class="muted-note">PSR (chance de o Sharpe real ser > 0): ${nf(o.psr * 100, 0)}%. Exposição: ${nf(o.exposicao_pct, 0)}% dos dias com alguma posição. Custos de ${esc(r.modelo.custo_bps)} bps por lado incluídos.</p>
       ${(r.limitacoes || []).map(x => `<p class="muted-note">⚠ ${esc(x)}</p>`).join("")}
     </div>`;
     h.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+  function metaHtml(r) {
+    const m = r.meta; if (!m) return "";
+    if (!m.divisoes_com_meta) return `<h4 class="lab-h4">Meta-labeling</h4><p class="muted-note">${esc(m.aviso || "")}</p>`;
+    const s = m.sem_meta, o = r.oos, pos = o.sharpe_caminhos.filter(x => x > 0).length / o.sharpe_caminhos.length * 100;
+    const linha = (rt, a, b, d = 2, suf = "") => `<tr><th scope="row">${rt}</th><td>${nf(a, d)}${suf}</td><td>${nf(b, d)}${suf}</td><td class="${b - a > 0 ? "pos" : b - a < 0 ? "neg" : ""}">${b - a > 0 ? "+" : ""}${nf(b - a, d)}${suf}</td></tr>`;
+    const auc = m.auc_oos;
+    const leitura = auc == null ? "" : auc < 0.52 ? "O meta-modelo não conseguiu separar os sinais bons dos ruins fora da amostra (AUC perto de 0,50 é o mesmo que o acaso)."
+      : auc < 0.56 ? "O meta-modelo separou os sinais um pouco melhor que o acaso. Vantagem pequena, que pode sumir com custos maiores."
+      : "O meta-modelo separou os sinais bem acima do acaso fora da amostra.";
+    const imp = Object.entries(m.importancia || {}).map(([k, v]) => `${esc(ATRIB[k] || k)} (${nf(v * 100, 0)}%)`).join(", ");
+    return `<h4 class="lab-h4">Meta-labeling: com e sem o filtro, nos mesmos caminhos fora da amostra</h4>
+      <div class="lab-tab-wrap"><table class="lab-tab"><thead><tr><th></th><th scope="col">Sem meta</th><th scope="col">Com meta</th><th scope="col">Diferença</th></tr></thead><tbody>
+        ${linha("Sharpe fora da amostra", s.sharpe_medio, o.sharpe_medio)}
+        ${linha("Retorno anual (vol. 10%)", s.cagr_vol10, o.cagr_vol10, 1, "%")}
+        ${linha("Queda máxima (vol. 10%)", s.max_dd_vol10, o.max_dd_vol10, 1, "%")}
+        ${linha("Caminhos com Sharpe positivo", s.caminhos_positivos_pct, pos, 0, "%")}
+        ${linha("Acerto das operações", m.acerto_base_pct, m.acerto_mantidos_pct, 1, "%")}
+      </tbody></table></div>
+      <p class="muted-note">AUC fora da amostra: <b>${nf(auc, 3)}</b>. ${leitura} Ficaram ${nf(m.mantidos_pct, 0)}% dos sinais (${nf(m.trades_por_caminho, 0)} operações por caminho). Cada meta-modelo treinou com ${nf(m.treino_medio, 0)} operações em média${m.divisoes_com_meta < m.divisoes ? `; em ${m.divisoes - m.divisoes_com_meta} de ${m.divisoes} divisões não havia operações suficientes e o sinal passou sem filtro` : ""}.</p>
+      ${imp ? `<p class="muted-note">Medidas que o meta-modelo mais usou: ${imp}.</p>` : ""}`;
+  }
+  const ATRIB = { ret_5: "retorno de 5 dias", ret_20: "retorno de 20 dias", ret_60: "retorno de 60 dias", vol_20: "volatilidade de 20 dias",
+    vol_razao: "volatilidade curta ÷ longa", dist_mm50: "distância da média de 50", dist_mm200: "distância da média de 200", ifr_14: "IFR 14",
+    adx_14: "ADX 14", pct_b: "%B de Bollinger", vol_rel: "volume relativo", atr_pct: "ATR em % do preço", mkt_ret_20: "retorno do SPY em 20 dias",
+    mkt_dist_mm200: "SPY vs média de 200", mkt_vol_20: "volatilidade do SPY" };
   const kpi = (v, l, s) => `<div class="lab-kpi"><b>${v}</b><span>${l}</span><small>${esc(s)}</small></div>`;
   function curva(pts) {
     if (!pts || pts.length < 2) return "";

@@ -30,7 +30,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Seven7">
 <!-- /pwa -->
-<link rel="stylesheet" href="styles.css?v=104">
+<link rel="stylesheet" href="styles.css?v=105">
 </head>
 <body data-page="lab">
 <div id="nav-root"></div>
@@ -64,12 +64,13 @@
     <div><h3 class="lab-h3">2. Barreira tripla</h3><p>Cada operação sai no alvo, no stop ou no limite de dias, o que vier primeiro. Alvo e stop são medidos em volatilidade do próprio ativo. Se os dois são tocados no mesmo dia, conta o stop.</p></div>
     <div><h3 class="lab-h3">3. Validação cruzada combinatória purgada</h3><p>Os 10 anos viram 6 blocos. Em 15 divisões, a melhor combinação é escolhida só nos blocos de treino e medida nos de teste. Os dias colados ao teste são descartados do treino (purga e embargo) para não vazar informação. Isso gera 5 históricos completos fora da amostra.</p></div>
     <div><h3 class="lab-h3">4. Sharpe deflacionado e PBO</h3><p>Quanto mais combinações você testa, maior o Sharpe que aparece por acaso. O Sharpe deflacionado desconta isso. A PBO mede com que frequência a melhor combinação no treino fica abaixo da mediana no teste.</p></div>
+    <div><h3 class="lab-h3">5. Confluência e meta-labeling</h3><p>Filtros de confluência só deixam o sinal valer quando outras condições também estão presentes, como o mercado acima da média de 200. O meta-labeling treina um segundo modelo só com as operações do treino para descartar os sinais com menor chance de dar certo. O resultado mostra o modelo com e sem esse filtro, medidos nos mesmos caminhos fora da amostra.</p></div>
   </div>
   <p class="muted-note lab-note">Aprovado = Sharpe deflacionado ≥ 0,95, PBO ≤ 30%, pelo menos 30 operações e Sharpe positivo em pelo menos 75% dos caminhos fora da amostra. Essas regras foram fixadas antes de qualquer teste. Resultado de backtest não garante resultado futuro.</p>
 </section>
 
 <div id="footer-root"></div>
 <script src="app.js?v=113"></script>
-<script src="lab.js?v=2"></script>
+<script src="lab.js?v=3"></script>
 </body>
 </html>
