@@ -30,7 +30,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Seven7">
 <!-- /pwa -->
-<link rel="stylesheet" href="styles.css?v=108">
+<link rel="stylesheet" href="styles.css?v=109">
 </head>
 <body data-page="lab">
 <div id="nav-root"></div>
@@ -38,7 +38,7 @@
 <div class="page-hero lab-hero">
   <div class="kicker">Laboratório</div>
   <h1>Monte um modelo. O teste diz se é sorte.</h1>
-  <p class="sub">Escolha um indicador e uma regra de entrada. O laboratório testa cada combinação de parâmetros em 10 anos de dados da Interactive Brokers, com o método de Marcos López de Prado, e diz se o resultado sobrevive fora da amostra.</p>
+  <p class="sub">Comece pela hipótese econômica: de onde vem o retorno e quem está do outro lado. Depois escolha o indicador que mede essa ideia. O laboratório testa a hipótese em 10 anos de dados da Interactive Brokers, com o método de Marcos López de Prado, e diz se ela sobrevive fora da amostra.</p>
 </div>
 
 <section class="section lab-sec">
@@ -69,18 +69,18 @@
 <section class="section section-alt" id="labMetodoPublico">
   <div id="labMetodo">
     <div class="section-head">
-      <h2>Como o laboratório testa</h2>
-      <p class="sub">O erro mais comum em backtest é testar muitas variações e ficar com a melhor: ela quase sempre é sorte. O método abaixo foi feito para pegar isso.</p>
+      <h2>O processo, passo a passo</h2>
+      <p class="sub">O laboratório segue a ordem de um processo quantitativo: a ideia econômica vem antes do indicador, e cada passo só começa depois do anterior.</p>
     </div>
     <ol class="lab-how">
-      <li><h3 class="lab-h3">Sem olhar o futuro</h3><p>O sinal aparece no fechamento e a entrada é na abertura do dia seguinte. Indicadores que por definição olham para a frente (Zig Zag, fractais) entram só na versão confirmada, com atraso.</p></li>
-      <li><h3 class="lab-h3">Barreira tripla</h3><p>Cada operação sai no alvo, no stop ou no limite de dias, o que vier primeiro. Alvo e stop são medidos em volatilidade do próprio ativo. Se os dois são tocados no mesmo dia, conta o stop.</p></li>
-      <li><h3 class="lab-h3">Validação cruzada combinatória purgada</h3><p>O período de desenvolvimento vira 6 blocos. Em 15 divisões, a melhor combinação é escolhida só nos blocos de treino e medida nos de teste. Os dias colados ao teste são descartados do treino (purga e embargo) para não vazar informação. Isso gera 5 históricos completos fora da amostra.</p></li>
-      <li><h3 class="lab-h3">Sharpe deflacionado e PBO</h3><p>Quanto mais combinações você testa, maior o Sharpe que aparece por acaso. O Sharpe deflacionado desconta isso. A PBO mede com que frequência a melhor combinação no treino fica abaixo da mediana no teste.</p></li>
-      <li><h3 class="lab-h3">Reserva final</h3><p>Os últimos 20% das datas (cerca de 2 anos) ficam guardados. Nenhuma escolha usa esse trecho: nem a grade, nem a validação, nem o meta-modelo. No fim, a combinação recomendada roda uma única vez nele. É o número mais honesto do relatório.</p></li>
-      <li><h3 class="lab-h3">Contexto</h3><p>O relatório compara o modelo com comprar e segurar o SPY, mostra se o resultado vem de uma faixa de parâmetros ou de um valor isolado e separa o desempenho por regime: mercado em alta ou em baixa, volatilidade alta ou baixa.</p></li>
-      <li><h3 class="lab-h3">Confluência e meta-labeling</h3><p>Filtros de confluência só deixam o sinal valer quando outras condições também estão presentes, como o mercado acima da média de 200. O meta-labeling treina um segundo modelo só com as operações do treino para descartar os sinais com menor chance de dar certo. O resultado mostra o modelo com e sem esse filtro, medidos nos mesmos caminhos fora da amostra.</p></li>
-      <li><h3 class="lab-h3">Paper trading</h3><p>Um modelo aprovado pode ser acompanhado todo dia, sem dinheiro real, com as mesmas regras do teste. O laboratório compara o resultado com o backtest por regras fixas e sugere desligar quando a queda passa de 1,5 vez a do backtest ou quando, depois de 60 pregões, o retorno médio fica muito abaixo do esperado.</p></li>
+      <li><h3 class="lab-h3">Hipótese econômica</h3><p>Obrigatória. Você diz de onde vem o retorno, qual o mecanismo, quem está do outro lado da operação e o que refutaria a ideia. Ela fica registrada no teste antes de qualquer resultado, e o relatório conclui sobre ela.</p></li>
+      <li><h3 class="lab-h3">Dados</h3><p>Interactive Brokers, diário ajustado por dividendos e splits. Cada arquivo é conferido contra o manifesto, ativo com falha de qualidade fica em quarentena e todo resultado grava a versão exata da base. Custos por lado entram em toda operação.</p></li>
+      <li><h3 class="lab-h3">Variável</h3><p>O indicador que traduz o mecanismo em número, entre 151 disponíveis. O sinal aparece no fechamento e a entrada é na abertura seguinte. Indicadores que olham para a frente (Zig Zag, fractais) entram só confirmados, com atraso.</p></li>
+      <li><h3 class="lab-h3">Modelo</h3><p>Regra de entrada e saída por barreira tripla: alvo, stop ou limite de dias, medidos em volatilidade do ativo. Opcionalmente, filtros de confluência e meta-labeling, que treina um segundo modelo só com as operações do treino para descartar sinais fracos.</p></li>
+      <li><h3 class="lab-h3">Backtest rigoroso</h3><p>Validação cruzada combinatória purgada (5 históricos fora da amostra), Sharpe deflacionado pelo número de tentativas e PBO. Os últimos 20% das datas ficam reservados: nenhuma escolha usa esse trecho, e a combinação recomendada roda nele uma única vez.</p></li>
+      <li><h3 class="lab-h3">Validação e risco</h3><p>Comparação com comprar e segurar o SPY, estabilidade dos parâmetros (o resultado vem de uma faixa ou de um valor isolado?), desempenho por regime de mercado e queda máxima com a volatilidade ajustada para 10% ao ano.</p></li>
+      <li><h3 class="lab-h3">Paper trading</h3><p>Só modelos aprovados. O modelo roda todo dia, sem dinheiro real, com as mesmas regras e os dados atualizados depois do fechamento de Nova York. Nenhuma ordem é enviada a corretora.</p></li>
+      <li><h3 class="lab-h3">Monitoramento</h3><p>Regras fixas, definidas antes: sugere desligar quando a queda passa de 1,5 vez a do backtest ou quando, depois de 60 pregões, o retorno médio fica muito abaixo do esperado. Quem decide pausar ou desligar é você.</p></li>
     </ol>
     <p class="muted-note lab-note">Aprovado = Sharpe deflacionado ≥ 0,95, PBO ≤ 30%, pelo menos 30 operações, Sharpe positivo em pelo menos 75% dos caminhos fora da amostra e Sharpe acima de zero na reserva final. As quatro primeiras regras foram fixadas antes de qualquer teste; a da reserva foi acrescentada em 30/11/2026, antes de algum modelo ser aprovado. Resultado de backtest não garante resultado futuro.</p>
   </div>
@@ -88,6 +88,6 @@
 
 <div id="footer-root"></div>
 <script src="app.js?v=113"></script>
-<script src="lab.js?v=6"></script>
+<script src="lab.js?v=7"></script>
 </body>
 </html>

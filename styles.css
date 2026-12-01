@@ -1960,3 +1960,13 @@ ol.lab-how li .lab-h3::before{content:counter(passo) ". "}
 #labPainelMetodo .section-head h2{font-size:24px}
 .lab-lt{display:block}
 .lab-lt small{margin-left:6px}
+.lab-falta{margin:0;font-size:13.5px;line-height:1.5;color:var(--neg)}
+.lab-hip{margin-top:16px;padding:16px 18px;border:1px solid var(--border);border-left:4px solid var(--border-2);border-radius:10px;background:var(--surface)}
+.lab-hip.ok{border-left-color:var(--pos)}.lab-hip.no{border-left-color:var(--neg)}
+.lab-hip-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+@media (max-width:640px){.lab-hip-g{grid-template-columns:minmax(0,1fr)}}
+.lab-hip-g span{font-size:12.5px;font-weight:650;color:var(--muted)}
+.lab-hip-g p{margin:2px 0 0;font-size:14px;line-height:1.55;color:var(--ink)}
+.lab-hip-c{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--border);font-size:14px;line-height:1.55;color:var(--ink-2)}
+.lab-hip-c b{color:var(--ink)}
+#labResumoCorpo{display:flex;flex-direction:column;gap:10px}

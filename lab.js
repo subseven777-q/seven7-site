@@ -70,45 +70,58 @@
   // ------------------------------------------------------------------ formulário (5 etapas)
   function form() {
     const f = $("#labForm");
+    // o botão fica FORA do trecho redesenhado: redesenhar no "change" engoliria o clique
+    $("#labResumo").innerHTML = `<div id="labResumoCorpo"></div>
+      <button class="btn btn-primary btn-block" id="lfGo" type="submit" form="labForm" disabled>Rodar teste</button>
+      <p class="lab-msg" id="lfMsg" role="status"></p>`;
+    const P = CAT.premios || {};
     f.innerHTML = `
-      <fieldset class="lab-etapa"><legend><span class="lab-n">1</span> Sinal de entrada</legend>
-        <label class="lab-l">Indicador <select id="lfInd">${opcoesInd("rsi")}</select></label>
-        <p class="lab-formula" id="lfFormula"></p>
-        <label class="lab-l">Regra <select id="lfRegra"></select></label>
-        <div class="lab-row">
-          <label class="lab-l" id="lfDirBox">Direção <select id="lfDir"><option value="acima">cruza para cima</option><option value="abaixo">cruza para baixo</option></select></label>
-          <label class="lab-l">Operação <select id="lfLado"><option value="1">Compra</option><option value="-1">Venda</option></select></label>
-        </div>
-        <label class="lab-l" id="lfNivelBox"><span class="lab-lt">Níveis <small>separe por vírgula</small></span><input id="lfNivel"></label>
-        <div class="lab-sub">Parâmetros do indicador <small>até 4 valores cada; cada valor é uma tentativa a mais</small></div>
-        <div id="lfParams" class="lab-row3"></div>
+      <fieldset class="lab-etapa"><legend><span class="lab-n">1</span> Hipótese econômica</legend>
+        <p class="lab-formula">Primeiro a ideia, depois o indicador. Um padrão que aparece no gráfico sem motivo econômico quase sempre é sorte. Escreva a hipótese antes de ver qualquer resultado: ela fica registrada no teste.</p>
+        <label class="lab-l"><span class="lab-lt">De onde vem o retorno?</span>
+          <select id="lfPremio"><option value="">Escolha a fonte do retorno</option>${Object.entries(P).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join("")}</select></label>
+        <label class="lab-l"><span class="lab-lt">Mecanismo <small>qual ineficiência ou prêmio você quer capturar, e por que ele existe?</small></span>
+          <textarea id="lfMec" maxlength="400" rows="3" placeholder="Ex.: em ações grandes, quedas fortes de poucos dias costumam vir de vendas forçadas, não de notícia nova; o preço volta quando a pressão acaba."></textarea></label>
+        <label class="lab-l"><span class="lab-lt">Quem está do outro lado? <small>quem perde na operação e por que aceita perder</small></span>
+          <textarea id="lfContra" maxlength="300" rows="2" placeholder="Ex.: fundos que precisam vender por resgate ou por limite de risco, a qualquer preço."></textarea></label>
+        <label class="lab-l"><span class="lab-lt">O que refutaria a hipótese? <small>defina antes de testar</small></span>
+          <textarea id="lfFals" maxlength="300" rows="2" placeholder="Ex.: Sharpe fora da amostra ou na reserva menor ou igual a zero, ou resultado só em uma combinação isolada."></textarea></label>
+        <label class="lab-l"><span class="lab-lt">Nome do teste <small>opcional</small></span><input id="lfNome" maxlength="80"></label>
       </fieldset>
-      <fieldset class="lab-etapa"><legend><span class="lab-n">2</span> Saída da operação</legend>
-        <p class="lab-formula">Barreira tripla: sai no alvo, no stop ou no limite de dias, o que vier primeiro. Alvo e stop em múltiplos da volatilidade diária do ativo.</p>
-        <div class="lab-row3">
-          <label class="lab-l"><span class="lab-lt">Alvo <small>× vol.</small></span><input id="lfPt" value="1, 2"></label>
-          <label class="lab-l"><span class="lab-lt">Stop <small>× vol.</small></span><input id="lfSl" value="1"></label>
-          <label class="lab-l">Máximo de dias <input id="lfMax" value="10, 20"></label>
-        </div>
-      </fieldset>
-      <fieldset class="lab-etapa"><legend><span class="lab-n">3</span> Ativos e custos</legend>
+      <fieldset class="lab-etapa"><legend><span class="lab-n">2</span> Dados</legend>
+        <p class="lab-formula">Interactive Brokers, diário ajustado por dividendos e splits, cerca de 10 anos. Cada arquivo é conferido contra o manifesto e ativo com falha de qualidade fica de fora. Os últimos 20% das datas ficam reservados e só são usados uma vez, no fim.</p>
         <div class="lab-row">
-          <label class="lab-l">Ativos <select id="lfUni"><option value="sp100">Ações do S&amp;P 100</option><option value="etfs">ETFs (SPY, QQQ, IWM)</option><option value="lista">Escolher ativos</option></select></label>
+          <label class="lab-l"><span class="lab-lt">Ativos</span><select id="lfUni"><option value="sp100">Ações do S&amp;P 100</option><option value="etfs">ETFs (SPY, QQQ, IWM)</option><option value="lista">Escolher ativos</option></select></label>
           <label class="lab-l"><span class="lab-lt">Custo por lado <small>em bps</small></span><input id="lfCusto" value="5"></label>
         </div>
         <label class="lab-l" id="lfListaBox" hidden><span class="lab-lt">Ativos <small>ex.: AAPL, MSFT, SPY</small></span><input id="lfLista"></label>
       </fieldset>
-      <fieldset class="lab-etapa"><legend><span class="lab-n">4</span> Filtros <small>opcional</small></legend>
-        <div class="lab-sub">Confluência <small>até 2 condições; não aumentam o número de tentativas</small></div>
+      <fieldset class="lab-etapa"><legend><span class="lab-n">3</span> Variável que mede a hipótese</legend>
+        <p class="lab-formula">Escolha o indicador que traduz o mecanismo em número. Ex.: sobre-reação de curto prazo pode ser medida pelo IFR; tendência, por médias móveis ou ADX.</p>
+        <label class="lab-l"><span class="lab-lt">Indicador</span><select id="lfInd">${opcoesInd("rsi")}</select></label>
+        <p class="lab-formula" id="lfFormula"></p>
+        <label class="lab-l"><span class="lab-lt">Regra de entrada</span><select id="lfRegra"></select></label>
+        <div class="lab-row">
+          <label class="lab-l" id="lfDirBox"><span class="lab-lt">Direção</span><select id="lfDir"><option value="acima">cruza para cima</option><option value="abaixo">cruza para baixo</option></select></label>
+          <label class="lab-l"><span class="lab-lt">Operação</span><select id="lfLado"><option value="1">Compra</option><option value="-1">Venda</option></select></label>
+        </div>
+        <label class="lab-l" id="lfNivelBox"><span class="lab-lt">Níveis <small>separe por vírgula</small></span><input id="lfNivel"></label>
+        <div class="lab-sub">Parâmetros <small>até 4 valores cada; cada valor é uma tentativa a mais</small></div>
+        <div id="lfParams" class="lab-row3"></div>
+      </fieldset>
+      <fieldset class="lab-etapa"><legend><span class="lab-n">4</span> Modelo: saída e filtros</legend>
+        <p class="lab-formula">Barreira tripla: sai no alvo, no stop ou no limite de dias, o que vier primeiro. Alvo e stop em múltiplos da volatilidade diária do ativo. O limite de dias deve combinar com o horizonte da hipótese.</p>
+        <div class="lab-row3">
+          <label class="lab-l"><span class="lab-lt">Alvo <small>× vol.</small></span><input id="lfPt" value="1, 2"></label>
+          <label class="lab-l"><span class="lab-lt">Stop <small>× vol.</small></span><input id="lfSl" value="1"></label>
+          <label class="lab-l"><span class="lab-lt">Máximo de dias</span><input id="lfMax" value="10, 20"></label>
+        </div>
+        <div class="lab-sub">Confluência <small>opcional, até 2 condições; não aumentam o número de tentativas</small></div>
         <div id="lfFiltros"></div>
         <button type="button" class="btn btn-ghost lab-add" id="lfAddF">Adicionar condição</button>
-        <div class="lab-sub">Meta-labeling</div>
+        <div class="lab-sub">Meta-labeling <small>opcional</small></div>
         <label class="lab-check"><input type="checkbox" id="lfMeta"> Descartar sinais com baixa chance, usando um segundo modelo treinado só no período de treino</label>
-        <label class="lab-l" id="lfLimBox" hidden>Chance mínima para manter o sinal <select id="lfLim">${(CAT.robusto ? CAT.robusto.limiares : [0.5, 0.55, 0.6]).map(x => `<option value="${x}">${Math.round(x * 100)}%</option>`).join("")}</select></label>
-      </fieldset>
-      <fieldset class="lab-etapa"><legend><span class="lab-n">5</span> Registro</legend>
-        <label class="lab-l"><span class="lab-lt">Hipótese <small>por que isso deveria funcionar? aparece no resultado</small></span><textarea id="lfHip" maxlength="300" rows="2" placeholder="Ex.: queda forte de curto prazo em ações grandes tende a ser revertida por compradores de valor."></textarea></label>
-        <label class="lab-l"><span class="lab-lt">Nome do teste <small>opcional</small></span><input id="lfNome" maxlength="80"></label>
+        <label class="lab-l" id="lfLimBox" hidden><span class="lab-lt">Chance mínima para manter o sinal</span><select id="lfLim">${(CAT.robusto ? CAT.robusto.limiares : [0.5, 0.55, 0.6]).map(x => `<option value="${x}">${Math.round(x * 100)}%</option>`).join("")}</select></label>
       </fieldset>`;
     $("#lfInd").onchange = troca; $("#lfRegra").onchange = trocaRegra;
     $("#lfUni").onchange = () => { $("#lfListaBox").hidden = $("#lfUni").value !== "lista"; conta(); };
@@ -199,7 +212,8 @@
       universo: $("#lfUni").value, custo_bps: +($("#lfCusto").value || 5) };
     if (r.outra) p.outra = r.outra;
     const fs = filtros(); if (fs.length) p.filtros = fs;
-    const hip = $("#lfHip").value.trim(); if (hip) p.hipotese = hip.slice(0, 300);
+    p.hipotese = { premio: $("#lfPremio").value, mecanismo: $("#lfMec").value.trim().slice(0, 400),
+      contraparte: $("#lfContra").value.trim().slice(0, 300), falsificacao: $("#lfFals").value.trim().slice(0, 300) };
     if ($("#lfMeta").checked) p.meta = { limiar: +$("#lfLim").value };
     if (r.tipo === "cruza_nivel") p.nivel = lista($("#lfNivel").value).slice(0, 4);
     if (p.universo === "lista") p.tickers = $("#lfLista").value.split(/[,;\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean).slice(0, 40);
@@ -221,10 +235,21 @@
     $("#lfLista").value = (p.tickers || []).join(", "); $("#lfCusto").value = p.custo_bps ?? 5;
     $("#lfFiltros").innerHTML = ""; $("#lfAddF").hidden = false; (p.filtros || []).forEach(f => addFiltro(f));
     $("#lfMeta").checked = !!p.meta; $("#lfLimBox").hidden = !p.meta; if (p.meta) $("#lfLim").value = String(p.meta.limiar);
-    $("#lfHip").value = p.hipotese || ""; $("#lfNome").value = nome ? (nome + " (variação)").slice(0, 80) : "";
+    const h = typeof p.hipotese === "object" && p.hipotese ? p.hipotese : { mecanismo: p.hipotese || "" };
+    $("#lfPremio").value = h.premio || ""; $("#lfMec").value = h.mecanismo || ""; $("#lfContra").value = h.contraparte || ""; $("#lfFals").value = h.falsificacao || "";
+    $("#lfNome").value = nome ? (nome + " (variação)").slice(0, 80) : "";
     conta();
     $("#lfMsg").textContent = "Pedido carregado do teste anterior. Mude o que quiser e rode de novo.";
   }
+  function faltaHip(h) {
+    const C = CAT.hipotese_campos || { mecanismo: [30], contraparte: [15], falsificacao: [15] }, out = [];
+    if (!h.premio) out.push("a fonte do retorno");
+    if (h.mecanismo.length < C.mecanismo[0]) out.push(`o mecanismo (mín. ${C.mecanismo[0]} caracteres)`);
+    if (h.contraparte.length < C.contraparte[0]) out.push(`quem está do outro lado (mín. ${C.contraparte[0]})`);
+    if (h.falsificacao.length < C.falsificacao[0]) out.push(`o que refutaria a hipótese (mín. ${C.falsificacao[0]})`);
+    return out;
+  }
+  const premioCurto = k => ((CAT.premios || {})[k] || "").split(":")[0];
   function combos(p) {
     let n = 1; Object.values(p.espaco).forEach(v => n *= Math.max(v.length, 1));
     [p.pt, p.sl, p.max_barras, p.nivel].forEach(v => { if (v) n *= Math.max(v.length, 1); });
@@ -244,8 +269,12 @@
   }
   function conta() {
     if (!$("#lfInd")) return;
-    const p = pedido(), n = combos(p), max = CAT.limites.configs, R = CAT.veredito || {};
-    $("#labResumo").innerHTML = `<h3 class="lab-h3">Resumo do pedido</h3>
+    const p = pedido(), n = combos(p), max = CAT.limites.configs, R = CAT.veredito || {}, falta = faltaHip(p.hipotese);
+    $("#labResumoCorpo").innerHTML = `<h3 class="lab-h3">Resumo do pedido</h3>
+      <div class="lab-sub">Hipótese</div>
+      ${falta.length ? `<p class="lab-falta">Falta descrever ${falta.join(", ")}. Sem hipótese econômica o teste não roda.</p>`
+        : `<p class="lab-frase"><b>${esc(premioCurto(p.hipotese.premio))}.</b> ${esc(p.hipotese.mecanismo)}</p>`}
+      <div class="lab-sub">Modelo</div>
       <p class="lab-frase">${frase(p)}</p>
       <div class="lab-tent ${n > max ? "neg" : ""}"><b>${n}</b> ${n === 1 ? "combinação" : "combinações"}${n > max ? ` (máximo ${max})` : ""}</div>
       <p class="lab-formula">Cada combinação conta como uma tentativa. Quanto mais tentativas, maior o Sharpe que aparece por sorte, e mais difícil aprovar.</p>
@@ -257,13 +286,13 @@
         <li>Sharpe positivo em ${nf((R.caminhos_pos_min ?? 0.75) * 100, 0)}% dos caminhos fora da amostra</li>
         <li>Sharpe acima de zero na reserva final</li>
       </ul>
-      <button class="btn btn-primary btn-block" id="lfGo" type="submit" form="labForm"${n > max ? " disabled" : ""}>Rodar teste</button>
-      <p class="lab-msg" id="lfMsg" role="status">${esc(($("#lfMsg") || {}).textContent || "")}</p>`;
+`;
+    $("#lfGo").disabled = n > max || falta.length > 0;
   }
   async function envia(e) {
     e.preventDefault();
     const S = window.S7, p = pedido();
-    if (combos(p) > CAT.limites.configs) return;
+    if (combos(p) > CAT.limites.configs || faltaHip(p.hipotese).length) return;
     if (PV) { $("#lfMsg").textContent = "Pré-visualização: pedido montado, não enviado."; return; }
     $("#lfGo").disabled = true; $("#lfMsg").textContent = "Enviando…";
     const { error } = await S.sb().from("lab_jobs").insert({ pedido: p, nome: $("#lfNome").value.trim().slice(0, 80) || null });
@@ -310,7 +339,7 @@
         const nome = j.nome || curto(ind) || j.pedido.ind;
         const n = r ? null : combos({ espaco: j.pedido.espaco || {}, pt: j.pedido.pt, sl: j.pedido.sl, max_barras: j.pedido.max_barras, nivel: j.pedido.nivel });
         return `<tr><th scope="row"><a href="#teste=${encodeURIComponent(j.id)}" class="lab-link">${esc(nome)}</a>
-            <small>${esc(curto(ind))}${j.pedido.filtros ? " · confluência" : ""}${j.pedido.meta ? " · meta" : ""}</small></th>
+            <small>${j.pedido.hipotese && j.pedido.hipotese.premio ? esc(premioCurto(j.pedido.hipotese.premio)) + " · " : ""}${esc(curto(ind))}${j.pedido.filtros ? " · confluência" : ""}${j.pedido.meta ? " · meta" : ""}</small></th>
           <td>${tagJob(j)}</td>
           ${r ? cel(r.oos.sharpe_medio, 2, "", r.oos.sharpe_medio > 0) : "<td>—</td>"}
           ${r ? cel(r.reserva && r.reserva.sharpe, 2, "", r.reserva ? r.reserva.sharpe > 0 : null) : "<td>—</td>"}
@@ -345,9 +374,10 @@
     h.innerHTML = `${volta}
       <div class="lab-res-head"><div><h2 class="lab-h2">${nome}</h2>
         <p class="lab-frase">${frase(j.pedido)}</p>
-        ${r.hipotese ? `<p class="lab-filtros-res"><b>Hipótese:</b> ${esc(r.hipotese)}</p>` : ""}</div>
+</div>
         <div class="lab-res-acoes"><div class="lab-verdict ${v.aprovado ? "ok" : "no"}">${v.aprovado ? "Aprovado" : "Reprovado"}</div>
           <button class="btn btn-ghost" id="lfBase">Usar como base</button></div></div>
+      ${hipoteseHtml(r)}
       <div class="lab-subnav" role="tablist">${subs.map(([k, t]) => `<button role="tab" data-s="${k}" aria-selected="${k === SUB}" class="${k === SUB ? "on" : ""}">${t}</button>`).join("")}</div>
       <div class="chart-card lab-res" id="labSub"></div>`;
     h.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { SUB = b.dataset.s; abre(id); });
@@ -355,6 +385,24 @@
     const corpo = { resumo: resumoHtml, validacao: validacaoHtml, contexto: contextoHtml, meta: metaHtml, detalhes: detalhesHtml }[SUB](r, j);
     $("#labSub").innerHTML = corpo;
     const pb = $("#lfPaper"); if (pb) pb.onclick = () => inscreve(j.id, pb);
+  }
+  function hipoteseHtml(r) {
+    const h = r.hipotese, v = r.veredito;
+    if (!h) return `<div class="lab-hip"><p class="muted-note">Teste feito antes da hipótese econômica obrigatória. Use como base e escreva a hipótese para testar de novo.</p></div>`;
+    if (typeof h === "string") return `<div class="lab-hip"><p><b>Hipótese:</b> ${esc(h)}</p></div>`;
+    const NOME = { dsr: "Sharpe deflacionado", pbo: "PBO", trades: "número de operações", caminhos: "caminhos positivos", reserva: "reserva final" };
+    const falhou = Object.entries(v.checks).filter(([, ok]) => !ok).map(([k]) => NOME[k] || k);
+    const concl = v.aprovado
+      ? "Os dados não rejeitaram a hipótese nesta forma. Isso não prova que ela é verdadeira: o próximo passo é o paper trading."
+      : `Os dados não sustentam a hipótese nesta forma. Falhou em: ${falhou.join(", ")}. Compare com o seu critério de refutação antes de mudar parâmetros: ajustar até passar é exatamente o que o Sharpe deflacionado pune.`;
+    return `<div class="lab-hip ${v.aprovado ? "ok" : "no"}">
+      <div class="lab-hip-g">
+        <div><span>Fonte do retorno</span><p>${esc(h.premio_nome || premioCurto(h.premio))}</p></div>
+        <div><span>Mecanismo</span><p>${esc(h.mecanismo)}</p></div>
+        <div><span>Do outro lado</span><p>${esc(h.contraparte)}</p></div>
+        <div><span>Critério de refutação</span><p>${esc(h.falsificacao)}</p></div>
+      </div>
+      <p class="lab-hip-c"><b>Conclusão sobre a hipótese.</b> ${concl}</p></div>`;
   }
   function resumoHtml(r, j) {
     const o = r.oos, v = r.veredito;
