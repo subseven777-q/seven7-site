@@ -1860,7 +1860,7 @@ iframe{color-scheme:normal}
 .lab-line{fill:none;stroke:var(--c-cyan);stroke-width:2;vector-effect:non-scaling-stroke}
 .lab-zero{stroke:var(--line);stroke-dasharray:4 4;vector-effect:non-scaling-stroke}
 .lab-axis{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
-.lab-bars{display:flex;gap:10px;align-items:flex-end;height:120px;border-bottom:1px solid var(--line)}
+.lab-bars{margin-bottom:30px;display:flex;gap:10px;align-items:flex-end;height:120px;border-bottom:1px solid var(--line)}
 .lab-bar{flex:1;max-width:70px;height:var(--h);min-height:4px;border-radius:6px 6px 0 0;position:relative;background:var(--pos)}
 .lab-bar.neg{background:var(--neg)}
 .lab-bar span{position:absolute;top:-18px;left:0;right:0;text-align:center;font-size:12px}
@@ -1881,4 +1881,14 @@ iframe{color-scheme:normal}
 .lab-tab th,.lab-tab td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 .lab-tab th[scope=row],.lab-tab thead th:first-child{text-align:left;font-weight:500;color:var(--ink-2)}
 .lab-tab td.pos{color:var(--pos)}.lab-tab td.neg{color:var(--neg)}
+.lab-l textarea{max-width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--surface-2,var(--surface));border:1px solid var(--line);border-radius:8px;padding:9px 10px;resize:vertical}
+.lab-l textarea:focus-visible{outline:2px solid var(--c-cyan);outline-offset:1px}
+.lab-reserva{margin-top:18px;padding:4px 14px 14px;border-radius:10px;border-left:4px solid var(--line)}
+.lab-reserva.ok{border-left-color:var(--pos)}.lab-reserva.meio{border-left-color:var(--c-amber,#c98a1b)}.lab-reserva.no{border-left-color:var(--neg)}
+.lab-reserva .lab-h4{margin-top:10px}
+.lab-leitura{font-size:14px;margin:10px 0 0;color:var(--ink)}
+.lab-line-res{fill:none;stroke:var(--c-amber,#c98a1b);stroke-width:2.5;vector-effect:non-scaling-stroke}
+.lab-res-bg{fill:color-mix(in srgb,var(--c-amber,#c98a1b) 8%,transparent)}
+.lab-axis-res{color:var(--c-amber,#c98a1b)}
+.lab-tab small{color:var(--muted);font-size:11.5px}
 .lab-gate{padding:24px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}

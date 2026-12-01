@@ -70,6 +70,8 @@
         <p class="lab-formula">Em cada divisão da validação, um modelo aprende só com as operações do treino quais sinais costumam dar certo, a partir de 15 medidas do ativo e do mercado no dia do sinal. No teste, só ficam os sinais com chance estimada acima do limite. O resultado mostra o modelo com e sem esse filtro.</p>
         <label class="lab-l" id="lfLimBox" hidden>Chance mínima para manter o sinal <select id="lfLim">${(CAT.robusto ? CAT.robusto.limiares : [0.5, 0.55, 0.6]).map(x => `<option value="${x}">${Math.round(x * 100)}%</option>`).join("")}</select></label></fieldset>
       <label class="lab-l" id="lfListaBox" hidden>Ativos (ex.: AAPL, MSFT, SPY) <input id="lfLista"></label>
+      <label class="lab-l">Hipótese: por que isso deveria funcionar? <small>(opcional, aparece no resultado)</small>
+        <textarea id="lfHip" maxlength="300" rows="2" placeholder="Ex.: queda forte de curto prazo em ações grandes tende a ser revertida por compradores de valor."></textarea></label>
       <label class="lab-l">Nome do teste <input id="lfNome" maxlength="80" placeholder="opcional"></label>
       <div class="lab-count" id="lfCount"></div>
       <button class="btn btn-primary btn-block" id="lfGo" type="submit">Rodar teste</button>
@@ -158,6 +160,7 @@
       universo: $("#lfUni").value, custo_bps: +($("#lfCusto").value || 5) };
     if (r.outra) p.outra = r.outra;
     const fs = filtros(); if (fs.length) p.filtros = fs;
+    const hip = $("#lfHip").value.trim(); if (hip) p.hipotese = hip.slice(0, 300);
     if ($("#lfMeta").checked) p.meta = { limiar: +$("#lfLim").value };
     if (r.tipo === "cruza_nivel") p.nivel = lista($("#lfNivel").value).slice(0, 4);
     if (p.universo === "lista") p.tickers = $("#lfLista").value.split(/[,;\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean).slice(0, 40);
@@ -218,6 +221,7 @@
     h.innerHTML = `<div class="chart-card lab-res">
       <div class="lab-res-head"><div><h3 class="lab-h3">${esc(j.nome || ind.nome)}</h3>
         <p class="muted-note">${r.universo.n} ativos · ${esc(r.periodo[0])} a ${esc(r.periodo[1])} · ${r.n_configs} combinações · ${esc(r.dados)}</p>
+        ${r.hipotese ? `<p class="lab-filtros-res"><b>Hipótese:</b> ${esc(r.hipotese)}</p>` : ""}
         ${(r.filtros || []).length ? `<p class="lab-filtros-res"><b>Confluência:</b> ${r.filtros.map(esc).join(" e ")}</p>` : ""}
         ${r.meta ? `<p class="lab-filtros-res"><b>Meta-labeling:</b> mantém sinais com chance ≥ ${nf(r.meta.limiar * 100, 0)}%. Os números abaixo já são com o filtro.</p>` : ""}</div>
         <div class="lab-verdict ${v.aprovado ? "ok" : "no"}">${v.aprovado ? "Aprovado" : "Reprovado"}</div></div>
@@ -230,16 +234,53 @@
         ${kpi(nf(r.trades.acerto_pct, 1) + "%", "Acerto", `ganho médio ${nf(r.trades.ret_medio_pct, 2)}% por operação`)}
         ${kpi(nf(r.trades.barras_medias, 1), "Dias por operação", Object.entries(r.trades.saidas).map(([k, x]) => `${k}: ${x}`).join(" · "))}
       </div>
-      <h4 class="lab-h4">Curva fora da amostra (média dos ${r.n_caminhos} caminhos)</h4>
-      <div class="lab-curve">${curva(r.curva)}</div>
+      ${r.extra ? `<p class="muted-note">Sortino ${nf(r.extra.sortino)} · Calmar ${nf(r.extra.calmar)} · Profit factor ${nf(r.extra.profit_factor)} · ${nf(r.extra.trades_por_ano, 0)} operações por ano (somando os ativos)</p>` : ""}
+      ${reservaHtml(r)}
+      <h4 class="lab-h4">Curva fora da amostra (média dos ${r.n_caminhos} caminhos)${(r.curva_reserva || []).length ? " e, em seguida, a reserva final" : ""}</h4>
+      <div class="lab-curve">${curva(r.curva, r.curva_reserva)}</div>
       <h4 class="lab-h4">Sharpe em cada caminho fora da amostra</h4>
       <div class="lab-bars">${o.sharpe_caminhos.map((s, i) => `<div class="lab-bar ${s > 0 ? "pos" : "neg"}" style="--h:${Math.min(100, Math.abs(s) * 50)}%"><span>${nf(s)}</span><small>C${i + 1}</small></div>`).join("")}</div>
+      ${contextoHtml(r)}
       ${metaHtml(r)}
       <p class="lab-cfg"><b>Combinação mais escolhida no treino</b> (${r.vezes_escolhida} de ${r.divisoes} divisões): ${cfg}</p>
       <p class="muted-note">PSR (chance de o Sharpe real ser > 0): ${nf(o.psr * 100, 0)}%. Exposição: ${nf(o.exposicao_pct, 0)}% dos dias com alguma posição. Custos de ${esc(r.modelo.custo_bps)} bps por lado incluídos.</p>
       ${(r.limitacoes || []).map(x => `<p class="muted-note">⚠ ${esc(x)}</p>`).join("")}
     </div>`;
     h.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function reservaHtml(r) {
+    const x = r.reserva; if (!x) return "";
+    const o = r.oos, caiu = x.sharpe < o.sharpe_medio - 0.3, neg = x.sharpe <= 0;
+    const leitura = neg ? "Na reserva o modelo não ganhou do zero. Pela regra do processo, um modelo assim não vai para o real."
+      : caiu ? "O modelo continuou positivo na reserva, mas bem abaixo do desenvolvimento. Espere algo mais perto deste número."
+      : "O resultado na reserva ficou parecido com o do desenvolvimento, um bom sinal de que não é só ajuste à amostra.";
+    return `<div class="lab-reserva ${neg ? "no" : caiu ? "meio" : "ok"}">
+      <h4 class="lab-h4">Reserva final: ${esc(x.periodo[0])} a ${esc(x.periodo[1])}, nunca usada em nenhuma escolha</h4>
+      <div class="lab-kpis">
+        ${kpi(nf(x.sharpe), "Sharpe na reserva", `no desenvolvimento: ${nf(o.sharpe_medio)}`)}
+        ${kpi(nf(x.cagr_vol10, 1) + "%", "Retorno anual", "mesma alavancagem do desenvolvimento (vol. 10%)")}
+        ${kpi(nf(x.max_dd_vol10, 1) + "%", "Queda máxima", "na reserva")}
+        ${kpi(nf(x.trades, 0), "Operações", x.acerto_pct != null ? `acerto ${nf(x.acerto_pct, 1)}%` : "")}
+        ${x.spy ? kpi(nf(x.spy.sharpe), "Sharpe do SPY", `comprar e segurar: ${nf(x.spy.cagr, 1)}% a.a.`) : ""}
+      </div><p class="lab-leitura">${leitura}</p></div>`;
+  }
+  function contextoHtml(r) {
+    let h = "";
+    const b = r.benchmark, e = r.estabilidade, g = r.regimes;
+    if (b) h += `<h4 class="lab-h4">Comparado a comprar e segurar o SPY (mesmo período de desenvolvimento)</h4>
+      <div class="lab-tab-wrap"><table class="lab-tab"><thead><tr><th></th><th scope="col">Modelo (fora da amostra)</th><th scope="col">SPY</th></tr></thead><tbody>
+        <tr><th scope="row">Sharpe</th><td>${nf(r.oos.sharpe_medio)}</td><td>${nf(b.sharpe)}</td></tr>
+        <tr><th scope="row">Retorno anual</th><td>${nf(r.oos.cagr, 1)}% <small>(${nf(r.oos.cagr_vol10, 1)}% com vol. 10%)</small></td><td>${nf(b.cagr, 1)}%</td></tr>
+        <tr><th scope="row">Queda máxima</th><td>${nf(r.oos.max_dd, 1)}% <small>(${nf(r.oos.max_dd_vol10, 1)}%)</small></td><td>${nf(b.max_dd, 1)}%</td></tr>
+        <tr><th scope="row">Correlação diária com o SPY</th><td colspan="2">${nf(b.correlacao)}</td></tr>
+      </tbody></table></div>`;
+    if (e) h += `<h4 class="lab-h4">Estabilidade dos parâmetros</h4>
+      <p class="muted-note">${nf(e.configs_positivas_pct, 0)}% das ${r.n_configs} combinações tiveram Sharpe positivo no desenvolvimento (mediana ${nf(e.sharpe_mediano)}, faixa ${nf(e.sharpe_p10)} a ${nf(e.sharpe_p90)}). A combinação recomendada teve ${nf(e.sharpe_recomendada)}. ${e.configs_positivas_pct >= 75 ? "O resultado vem de uma faixa de parâmetros, não de um valor isolado." : e.configs_positivas_pct >= 50 ? "Parte da grade funciona e parte não: o resultado depende da escolha dos parâmetros." : "Poucas combinações funcionam: o resultado depende de um valor específico, o que é sinal de ajuste à amostra."}</p>`;
+    if (g && g.length) h += `<h4 class="lab-h4">Por regime de mercado (fora da amostra, vol. 10%)</h4>
+      <div class="lab-tab-wrap"><table class="lab-tab"><thead><tr><th></th><th scope="col">Dias</th><th scope="col">Sharpe</th><th scope="col">Retorno anual</th></tr></thead><tbody>
+        ${g.map(x => `<tr><th scope="row">${esc(x.regime)}</th><td>${nf(x.dias_pct, 0)}%</td><td class="${x.sharpe > 0 ? "pos" : "neg"}">${nf(x.sharpe)}</td><td>${nf(x.ret_anual_vol10, 1)}%</td></tr>`).join("")}
+      </tbody></table></div>`;
+    return h;
   }
   function metaHtml(r) {
     const m = r.meta; if (!m) return "";
@@ -267,14 +308,20 @@
     adx_14: "ADX 14", pct_b: "%B de Bollinger", vol_rel: "volume relativo", atr_pct: "ATR em % do preço", mkt_ret_20: "retorno do SPY em 20 dias",
     mkt_dist_mm200: "SPY vs média de 200", mkt_vol_20: "volatilidade do SPY" };
   const kpi = (v, l, s) => `<div class="lab-kpi"><b>${v}</b><span>${l}</span><small>${esc(s)}</small></div>`;
-  function curva(pts) {
+  function curva(pts, res) {
     if (!pts || pts.length < 2) return "";
-    const W = 800, H = 220, ys = pts.map(p => Math.log(p[1])), lo = Math.min(...ys), hi = Math.max(...ys), sp = hi - lo || 1;
-    const d = pts.map((p, i) => `${i ? "L" : "M"}${(i / (pts.length - 1) * W).toFixed(1)},${(H - 10 - (Math.log(p[1]) - lo) / sp * (H - 20)).toFixed(1)}`).join("");
-    const y0 = H - 10 - (0 - lo) / sp * (H - 20);
-    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Curva de capital fora da amostra">
-      <line x1="0" x2="${W}" y1="${y0}" y2="${y0}" class="lab-zero"/><path d="${d}" class="lab-line"/></svg>
-      <div class="lab-axis"><span>${esc(pts[0][0])}</span><span>${esc(pts[pts.length - 1][0])}</span></div>`;
+    res = res || [];
+    // eixo x por data, para dev e reserva ficarem na proporção real do tempo
+    const t = p => new Date(p[0]).getTime(), all = pts.concat(res), t0 = t(all[0]), t1 = t(all[all.length - 1]) || t0 + 1;
+    const W = 800, H = 220, ys = all.map(p => Math.log(p[1])), lo = Math.min(...ys, 0), hi = Math.max(...ys, 0), sp = hi - lo || 1;
+    const X = p => ((t(p) - t0) / (t1 - t0) * W).toFixed(1), Y = v => (H - 10 - (Math.log(v) - lo) / sp * (H - 20)).toFixed(1);
+    const path = a => a.map((p, i) => `${i ? "L" : "M"}${X(p)},${Y(p[1])}`).join("");
+    const y0 = Y(1), xr = res.length ? X(res[0]) : null;
+    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Curva de capital fora da amostra${res.length ? " e na reserva final" : ""}">
+      <line x1="0" x2="${W}" y1="${y0}" y2="${y0}" class="lab-zero"/>
+      ${xr ? `<rect x="${xr}" y="0" width="${(W - xr).toFixed(1)}" height="${H}" class="lab-res-bg"/>` : ""}
+      <path d="${path(pts)}" class="lab-line"/>${res.length ? `<path d="${path([pts[pts.length - 1], ...res])}" class="lab-line-res"/>` : ""}</svg>
+      <div class="lab-axis"><span>${esc(pts[0][0])}</span>${res.length ? `<span class="lab-axis-res">reserva a partir de ${esc(res[0][0])}</span>` : ""}<span>${esc(all[all.length - 1][0])}</span></div>`;
   }
 
   // ------------------------------------------------------------------ início
