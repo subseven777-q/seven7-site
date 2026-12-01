@@ -6,7 +6,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const nf = (v, d = 2) => v == null || !isFinite(v) ? "—" : Number(v).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
-  let CAT = null, IND = {}, JOBS = [], ABERTO = null, timer = null;
+  let CAT = null, IND = {}, JOBS = [], ABERTO = null, timer = null, PAPER = [], timerP = null;
   // pré-visualização local (localhost?preview=1): sem banco, lê um resultado de exemplo
   const PV = /[?&]preview=1/.test(location.search) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
@@ -216,7 +216,8 @@
     if (j.status === "erro") { h.innerHTML = `<div class="chart-card lab-res"><h3 class="lab-h3">Erro</h3><p>${esc(j.erro)}</p></div>`; return; }
     const r = j.resultado, o = r.oos, v = r.veredito, ind = IND[r.modelo.ind] || { nome: r.modelo.ind };
     const chk = { dsr: `Sharpe deflacionado ${nf(r.dsr, 2)} (mín. ${nf(v.regras.dsr_min, 2)})`, pbo: `PBO ${r.pbo == null ? "—" : nf(r.pbo * 100, 0) + "%"} (máx. ${nf(v.regras.pbo_max * 100, 0)}%)`,
-      trades: `${r.trades.n} operações (mín. ${v.regras.trades_min})`, caminhos: `Sharpe positivo em ${o.sharpe_caminhos.filter(s => s > 0).length} de ${r.n_caminhos} caminhos` };
+      trades: `${r.trades.n} operações (mín. ${v.regras.trades_min})`, caminhos: `Sharpe positivo em ${o.sharpe_caminhos.filter(s => s > 0).length} de ${r.n_caminhos} caminhos`,
+      reserva: `Sharpe ${r.reserva ? nf(r.reserva.sharpe) : "—"} na reserva final (mín. > ${nf(v.regras.reserva_sharpe_min ?? 0, 0)})` };
     const cfg = Object.entries(r.config_recomendada).map(([k, x]) => `${esc(k)} = ${esc(x)}`).join(" · ");
     h.innerHTML = `<div class="chart-card lab-res">
       <div class="lab-res-head"><div><h3 class="lab-h3">${esc(j.nome || ind.nome)}</h3>
@@ -242,11 +243,89 @@
       <div class="lab-bars">${o.sharpe_caminhos.map((s, i) => `<div class="lab-bar ${s > 0 ? "pos" : "neg"}" style="--h:${Math.min(100, Math.abs(s) * 50)}%"><span>${nf(s)}</span><small>C${i + 1}</small></div>`).join("")}</div>
       ${contextoHtml(r)}
       ${metaHtml(r)}
+      ${paperBotao(j)}
       <p class="lab-cfg"><b>Combinação mais escolhida no treino</b> (${r.vezes_escolhida} de ${r.divisoes} divisões): ${cfg}</p>
       <p class="muted-note">PSR (chance de o Sharpe real ser > 0): ${nf(o.psr * 100, 0)}%. Exposição: ${nf(o.exposicao_pct, 0)}% dos dias com alguma posição. Custos de ${esc(r.modelo.custo_bps)} bps por lado incluídos.</p>
       ${(r.limitacoes || []).map(x => `<p class="muted-note">⚠ ${esc(x)}</p>`).join("")}
     </div>`;
+    const pb = h.querySelector("#lfPaper"); if (pb) pb.onclick = () => inscreve(j.id, pb);
     h.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function paperBotao(j) {
+    const r = j.resultado, v = r.veredito;
+    if (!v.aprovado) return `<p class="muted-note lab-paper-cta">Paper trading: só modelos aprovados em todas as regras podem ser acompanhados.</p>`;
+    if (!("reserva" in v.checks)) return `<p class="muted-note lab-paper-cta">Este teste é anterior à regra da reserva final. Rode de novo para poder acompanhar em paper trading.</p>`;
+    const ja = PAPER.find(x => x.job_id === j.id);
+    return `<div class="lab-paper-cta"><p><b>Próximo passo: paper trading.</b> O modelo passa a rodar todo dia, sem dinheiro real, com as mesmas regras, e o laboratório compara o resultado com o backtest.</p>
+      ${ja ? `<p class="muted-note">Este modelo já está no paper trading (abaixo).</p>` : `<button type="button" class="btn btn-primary" id="lfPaper">Acompanhar em paper trading</button>`}<p class="lab-msg" id="lfPaperMsg" role="status"></p></div>`;
+  }
+  async function inscreve(jobId, btn) {
+    const msg = $("#lfPaperMsg");
+    if (PV) { msg.textContent = "Pré-visualização: inscrição não enviada."; return; }
+    btn.disabled = true; msg.textContent = "Incluindo…";
+    const { error } = await window.S7.sb().from("lab_paper").insert({ job_id: jobId });
+    if (error) { btn.disabled = false; msg.textContent = error.message.includes("Limite") ? error.message : error.code === "23505" ? "Este modelo já está no paper trading." : "Não foi possível incluir. Confira se o plano está ativo."; return; }
+    msg.textContent = "Incluído. O modelo começa no próximo pregão; os números aparecem em até 3 minutos.";
+    btn.remove(); carregaPaper();
+  }
+
+  // ------------------------------------------------------------------ paper trading
+  const NIVEL = { ok: ["ok", "Dentro do esperado"], atencao: ["meio", "Atenção"], desligar: ["no", "Desligar sugerido"], aguardando: ["", "Poucos dados"] };
+  const STP = { novo: "Preparando", ativo: "Ativo", pausado: "Pausado", desligado: "Desligado", erro: "Erro" };
+  async function carregaPaper() {
+    const { data } = PV ? { data: await fetch("data/lab_paper_preview.json").then(r => r.ok ? r.json() : []).catch(() => []) }
+      : await window.S7.sb().from("lab_paper").select("id,job_id,status,modelo,inicio,atualizado_ate,estado,erro,created_at").order("created_at", { ascending: false });
+    PAPER = data || [];
+    const box = $("#labPaper");
+    box.innerHTML = PAPER.length ? `<h2 class="lab-paper-h">Paper trading</h2>
+      <p class="muted-note">Modelos aprovados rodando todo dia sem dinheiro real. Os números são atualizados depois do fechamento de Nova York, com os dados da Interactive Brokers. Nenhuma ordem é enviada a corretora.</p>
+      ${PAPER.map(paperCard).join("")}` : "";
+    box.querySelectorAll("[data-acao]").forEach(b => b.onclick = () => acaoPaper(b.dataset.id, b.dataset.acao, b));
+    clearTimeout(timerP);
+    if (PAPER.some(x => x.status === "novo")) timerP = setTimeout(carregaPaper, 15000);
+  }
+  function paperCard(x) {
+    const m = x.modelo || {}, e = x.estado, esp = m.esperado || {};
+    const nome = esc(m.nome || "Modelo");
+    const botoes = x.status === "ativo" ? `<button class="btn btn-ghost" data-id="${x.id}" data-acao="pausado">Pausar</button><button class="btn btn-ghost" data-id="${x.id}" data-acao="desligado">Desligar</button>`
+      : x.status === "pausado" ? `<button class="btn btn-ghost" data-id="${x.id}" data-acao="ativo">Retomar</button><button class="btn btn-ghost" data-id="${x.id}" data-acao="desligado">Desligar</button>`
+      : x.status === "novo" ? "" : `<button class="btn btn-ghost" data-id="${x.id}" data-acao="apagar">Remover</button>`;
+    const head = `<div class="lab-res-head"><div><h3 class="lab-h3">${nome}</h3>
+        <p class="muted-note">${x.inicio ? `Início em ${esc(x.inicio)} · ` : ""}${e ? `atualizado até ${esc(e.ate)}` : ""}${(m.filtros || []).length ? ` · com ${m.filtros.length} filtro(s)` : ""}${m.pedido && m.pedido.meta ? " · com meta-labeling" : ""}</p></div>
+        <span class="lab-tag ${x.status === "erro" ? "erro" : x.status === "ativo" ? "ok" : ""}">${STP[x.status] || esc(x.status)}</span></div>`;
+    if (x.status === "erro") return `<div class="chart-card lab-res lab-paper">${head}<p>${esc(x.erro || "")}</p><div class="lab-paper-acoes">${botoes}</div></div>`;
+    if (!e) return `<div class="chart-card lab-res lab-paper">${head}<p class="muted-note">Preparando o modelo…</p></div>`;
+    const a = e.alerta || {}, [cls, rot] = NIVEL[a.nivel] || ["", a.nivel];
+    const tab = (cab, linhas) => linhas.length ? `<div class="lab-tab-wrap"><table class="lab-tab"><thead><tr>${cab.map((c, i) => `<th${i ? ' scope="col"' : ""}>${c}</th>`).join("")}</tr></thead><tbody>${linhas.join("")}</tbody></table></div>` : "";
+    const sinal = v => `<td class="${v > 0 ? "pos" : v < 0 ? "neg" : ""}">${v > 0 ? "+" : ""}${nf(v, 2)}%</td>`;
+    return `<div class="chart-card lab-res lab-paper">${head}
+      <div class="lab-reserva ${cls}"><p class="lab-leitura"><b>${rot}.</b> ${(a.motivos || []).map(esc).join(" ")}</p></div>
+      <div class="lab-kpis">
+        ${kpi((e.ret_pct > 0 ? "+" : "") + nf(e.ret_pct, 2) + "%", "Resultado desde o início", `${e.dias} pregões`)}
+        ${kpi(e.sharpe == null ? "—" : nf(e.sharpe), "Sharpe no paper", `esperado pelo backtest: ${nf(esp.sharpe)}`)}
+        ${kpi(nf(e.max_dd_pct, 1) + "%", "Queda máxima", `limite para desligar: ${nf(a.dd_limite, 1)}%`)}
+        ${kpi(nf(e.trades_fechados, 0), "Operações encerradas", e.acerto_pct == null ? "" : `acerto ${nf(e.acerto_pct, 1)}% (backtest ${nf(esp.acerto_pct, 1)}%)`)}
+      </div>
+      ${(e.curva || []).length > 1 ? `<div class="lab-curve">${curva(e.curva)}</div>` : ""}
+      ${e.pendentes.length ? `<h4 class="lab-h4">Sinais para o próximo pregão (entrada na abertura)</h4>` + tab(["Ativo", "Fechamento", "Alvo aprox.", "Stop aprox.", "Chance (meta)"],
+        e.pendentes.map(p => `<tr><th scope="row">${esc(p.ticker)}</th><td>${nf(p.fechamento)}</td><td>${nf(p.alvo_aprox)}</td><td>${nf(p.stop_aprox)}</td><td>${p.prob == null ? "—" : nf(p.prob * 100, 0) + "%"}</td></tr>`))
+        + `<p class="muted-note">Alvo e stop aproximados pelo fechamento; no paper valem os calculados sobre a abertura.</p>` : `<p class="muted-note">Nenhum sinal novo para o próximo pregão.</p>`}
+      ${e.abertas.length ? `<h4 class="lab-h4">Posições abertas</h4>` + tab(["Ativo", "Entrada", "Preço", "Alvo", "Stop", "Último", "Resultado"],
+        e.abertas.map(p => `<tr><th scope="row">${esc(p.ticker)}</th><td>${esc(p.entrada)}</td><td>${nf(p.px)}</td><td>${nf(p.alvo)}</td><td>${nf(p.stop)}</td><td>${nf(p.ultimo)}</td>${sinal(p.ret_pct)}</tr>`)) : ""}
+      ${e.ultimas.length ? `<details class="lab-det"><summary>Últimas operações encerradas (${e.ultimas.length})</summary>` + tab(["Ativo", "Entrada", "Saída", "Motivo", "Resultado"],
+        e.ultimas.map(p => `<tr><th scope="row">${esc(p.ticker)}</th><td>${esc(p.entrada)}</td><td>${esc(p.saida)}</td><td>${esc(p.motivo)}</td>${sinal(p.ret_pct)}</tr>`)) + `</details>` : ""}
+      ${e.meta ? `<p class="muted-note">Meta-labeling: treinado com ${nf(e.meta.treino, 0)} operações encerradas até o início, limite ${nf(e.meta.limiar * 100, 0)}%. ${esc(e.meta.aviso || "")}</p>` : ""}
+      <div class="lab-paper-acoes">${botoes}</div></div>`;
+  }
+  async function acaoPaper(id, acao, btn) {
+    if (PV) return;
+    if (acao === "desligado" && !confirm("Desligar este modelo? Ele para de ser atualizado. O histórico fica salvo até você remover.")) return;
+    if (acao === "apagar" && !confirm("Remover este modelo e o histórico do paper trading? Não dá para desfazer.")) return;
+    btn.disabled = true;
+    const sb = window.S7.sb();
+    const { error } = acao === "apagar" ? await sb.from("lab_paper").delete().eq("id", id) : await sb.rpc("lab_paper_status", { p_id: id, p_status: acao });
+    if (error) { btn.disabled = false; alert("Não foi possível concluir. Tente de novo."); return; }
+    carregaPaper();
   }
   function reservaHtml(r) {
     const x = r.reserva; if (!x) return "";
@@ -332,7 +411,7 @@
     $("#labGate").innerHTML = ""; $("#labApp").hidden = false;
     CAT = await fetch("data/lab_catalogo.json", { cache: "no-cache" }).then(r => r.json());
     CAT.indicadores.forEach(i => IND[i.id] = i);
-    form(); carregaJobs();
+    form(); carregaJobs(); carregaPaper();
   }
   const gate = (t, href, cta) => `<div class="chart-card lab-gate"><p>${t}</p><a class="btn btn-primary" href="${href}">${cta}</a>
     <p class="muted-note">151 indicadores · validação cruzada combinatória purgada · Sharpe deflacionado · dados da Interactive Brokers</p></div>`;

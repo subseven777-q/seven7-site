@@ -30,7 +30,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Seven7">
 <!-- /pwa -->
-<link rel="stylesheet" href="styles.css?v=106">
+<link rel="stylesheet" href="styles.css?v=107">
 </head>
 <body data-page="lab">
 <div id="nav-root"></div>
@@ -51,6 +51,7 @@
       </div>
     </div>
     <div id="labResult"></div>
+    <div id="labPaper"></div>
   </div>
 </section>
 
@@ -66,13 +67,14 @@
     <div><h3 class="lab-h3">4. Sharpe deflacionado e PBO</h3><p>Quanto mais combinações você testa, maior o Sharpe que aparece por acaso. O Sharpe deflacionado desconta isso. A PBO mede com que frequência a melhor combinação no treino fica abaixo da mediana no teste.</p></div>
     <div><h3 class="lab-h3">5. Reserva final</h3><p>Os últimos 20% das datas (cerca de 2 anos) ficam guardados. Nenhuma escolha usa esse trecho: nem a grade, nem a validação, nem o meta-modelo. No fim, a combinação recomendada roda uma única vez nele. É o número mais honesto do relatório.</p></div>
     <div><h3 class="lab-h3">6. Contexto</h3><p>O relatório compara o modelo com comprar e segurar o SPY, mostra se o resultado vem de uma faixa de parâmetros ou de um valor isolado e separa o desempenho por regime: mercado em alta ou em baixa, volatilidade alta ou baixa.</p></div>
+    <div><h3 class="lab-h3">8. Paper trading</h3><p>Um modelo aprovado pode ser acompanhado todo dia, sem dinheiro real, com as mesmas regras do teste. O laboratório compara o resultado com o backtest por regras fixas e sugere desligar quando a queda passa de 1,5 vez a do backtest ou quando, depois de 60 pregões, o retorno médio fica muito abaixo do esperado.</p></div>
     <div><h3 class="lab-h3">7. Confluência e meta-labeling</h3><p>Filtros de confluência só deixam o sinal valer quando outras condições também estão presentes, como o mercado acima da média de 200. O meta-labeling treina um segundo modelo só com as operações do treino para descartar os sinais com menor chance de dar certo. O resultado mostra o modelo com e sem esse filtro, medidos nos mesmos caminhos fora da amostra.</p></div>
   </div>
-  <p class="muted-note lab-note">Aprovado = Sharpe deflacionado ≥ 0,95, PBO ≤ 30%, pelo menos 30 operações e Sharpe positivo em pelo menos 75% dos caminhos fora da amostra. Essas regras foram fixadas antes de qualquer teste. Resultado de backtest não garante resultado futuro.</p>
+  <p class="muted-note lab-note">Aprovado = Sharpe deflacionado ≥ 0,95, PBO ≤ 30%, pelo menos 30 operações e Sharpe positivo em pelo menos 75% dos caminhos fora da amostra e Sharpe acima de zero na reserva final. As quatro primeiras regras foram fixadas antes de qualquer teste; a da reserva foi acrescentada em 30/11/2026, antes de algum modelo ser aprovado. Resultado de backtest não garante resultado futuro.</p>
 </section>
 
 <div id="footer-root"></div>
 <script src="app.js?v=113"></script>
-<script src="lab.js?v=4"></script>
+<script src="lab.js?v=5"></script>
 </body>
 </html>
