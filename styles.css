@@ -1970,3 +1970,13 @@ ol.lab-how li .lab-h3::before{content:counter(passo) ". "}
 .lab-hip-c{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--border);font-size:14px;line-height:1.55;color:var(--ink-2)}
 .lab-hip-c b{color:var(--ink)}
 #labResumoCorpo{display:flex;flex-direction:column;gap:10px}
+.lab-vies{margin:0;font-size:13px;line-height:1.55;padding:10px 12px;border-radius:8px;border-left:3px solid var(--border-2);background:var(--surface-2);color:var(--ink-2)}
+.lab-vies.ok{border-left-color:var(--pos)}.lab-vies.no{border-left-color:var(--c-amber,#c98a1b)}
+.lab-vies b{color:var(--ink)}
+.lab-dado{padding:2px 0 12px;border-bottom:1px solid var(--border)}
+.lab-dado:last-child{border-bottom:0}
+.lab-dado .lab-h4{margin-top:14px}
+.lab-dado.ok .lab-h4{color:var(--pos)}.lab-dado.no .lab-h4{color:var(--c-amber,#c98a1b)}
+.lab-dado .lab-tab-wrap{margin-top:8px}
+.lab-alertas{margin:0 0 12px;padding:10px 14px;border-radius:8px;border-left:3px solid var(--c-amber,#c98a1b);background:color-mix(in srgb,var(--c-amber,#c98a1b) 8%,transparent);font-size:13.5px}
+.lab-alertas ul{margin:6px 0 0;padding-left:18px;color:var(--ink-2)}

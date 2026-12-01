@@ -30,7 +30,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Seven7">
 <!-- /pwa -->
-<link rel="stylesheet" href="styles.css?v=109">
+<link rel="stylesheet" href="styles.css?v=110">
 </head>
 <body data-page="lab">
 <div id="nav-root"></div>
@@ -74,7 +74,7 @@
     </div>
     <ol class="lab-how">
       <li><h3 class="lab-h3">Hipótese econômica</h3><p>Obrigatória. Você diz de onde vem o retorno, qual o mecanismo, quem está do outro lado da operação e o que refutaria a ideia. Ela fica registrada no teste antes de qualquer resultado, e o relatório conclui sobre ela.</p></li>
-      <li><h3 class="lab-h3">Dados</h3><p>Interactive Brokers, diário ajustado por dividendos e splits. Cada arquivo é conferido contra o manifesto, ativo com falha de qualidade fica em quarentena e todo resultado grava a versão exata da base. Custos por lado entram em toda operação.</p></li>
+      <li><h3 class="lab-h3">Dados</h3><p>Interactive Brokers, diário ajustado por desdobramentos e dividendos, conferido dia a dia contra uma segunda fonte. Picos falsos são corrigidos e registrados sem alterar o arquivo original; ativo com dado duvidoso fica em quarentena. Os 151 indicadores passam por um teste automático que prova que nenhum usa dado do futuro, e cada teste mede a estacionariedade da série usada na regra. Há universos sem viés de sobrevivência (ETFs) e o relatório avisa quando o universo tem esse viés. Todo resultado grava a versão exata da base.</p></li>
       <li><h3 class="lab-h3">Variável</h3><p>O indicador que traduz o mecanismo em número, entre 151 disponíveis. O sinal aparece no fechamento e a entrada é na abertura seguinte. Indicadores que olham para a frente (Zig Zag, fractais) entram só confirmados, com atraso.</p></li>
       <li><h3 class="lab-h3">Modelo</h3><p>Regra de entrada e saída por barreira tripla: alvo, stop ou limite de dias, medidos em volatilidade do ativo. Opcionalmente, filtros de confluência e meta-labeling, que treina um segundo modelo só com as operações do treino para descartar sinais fracos.</p></li>
       <li><h3 class="lab-h3">Backtest rigoroso</h3><p>Validação cruzada combinatória purgada (5 históricos fora da amostra), Sharpe deflacionado pelo número de tentativas e PBO. Os últimos 20% das datas ficam reservados: nenhuma escolha usa esse trecho, e a combinação recomendada roda nele uma única vez.</p></li>
@@ -88,6 +88,6 @@
 
 <div id="footer-root"></div>
 <script src="app.js?v=113"></script>
-<script src="lab.js?v=7"></script>
+<script src="lab.js?v=8"></script>
 </body>
 </html>

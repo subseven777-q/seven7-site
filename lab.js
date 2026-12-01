@@ -89,12 +89,20 @@
         <label class="lab-l"><span class="lab-lt">Nome do teste <small>opcional</small></span><input id="lfNome" maxlength="80"></label>
       </fieldset>
       <fieldset class="lab-etapa"><legend><span class="lab-n">2</span> Dados</legend>
-        <p class="lab-formula">Interactive Brokers, diário ajustado por dividendos e splits, cerca de 10 anos. Cada arquivo é conferido contra o manifesto e ativo com falha de qualidade fica de fora. Os últimos 20% das datas ficam reservados e só são usados uma vez, no fim.</p>
+        <p class="lab-formula">Interactive Brokers, diário ajustado por desdobramentos e dividendos, cerca de 10 anos. Cada ativo é conferido contra uma segunda fonte; picos falsos são corrigidos e registrados, e ativo com dado duvidoso fica de fora. Os últimos 20% das datas ficam reservados e só são usados uma vez, no fim.</p>
         <div class="lab-row">
-          <label class="lab-l"><span class="lab-lt">Ativos</span><select id="lfUni"><option value="sp100">Ações do S&amp;P 100</option><option value="etfs">ETFs (SPY, QQQ, IWM)</option><option value="lista">Escolher ativos</option></select></label>
+          <label class="lab-l"><span class="lab-lt">Universo</span><select id="lfUni">
+            <optgroup label="Sem viés de sobrevivência">
+              <option value="setores">Setores dos EUA (11 ETFs SPDR)</option>
+              <option value="multiativos">Multiativos (8 ETFs: ações, títulos, ouro, emergentes)</option>
+              <option value="etfs">Índices dos EUA (SPY, QQQ, IWM)</option></optgroup>
+            <optgroup label="Com viés de sobrevivência">
+              <option value="sp100" selected>Ações do S&amp;P 100 (lista de hoje)</option>
+              <option value="lista">Escolher ativos</option></optgroup></select></label>
           <label class="lab-l"><span class="lab-lt">Custo por lado <small>em bps</small></span><input id="lfCusto" value="5"></label>
         </div>
         <label class="lab-l" id="lfListaBox" hidden><span class="lab-lt">Ativos <small>ex.: AAPL, MSFT, SPY</small></span><input id="lfLista"></label>
+        <p class="lab-vies" id="lfVies"></p>
       </fieldset>
       <fieldset class="lab-etapa"><legend><span class="lab-n">3</span> Variável que mede a hipótese</legend>
         <p class="lab-formula">Escolha o indicador que traduz o mecanismo em número. Ex.: sobre-reação de curto prazo pode ser medida pelo IFR; tendência, por médias móveis ou ADX.</p>
@@ -124,11 +132,11 @@
         <label class="lab-l" id="lfLimBox" hidden><span class="lab-lt">Chance mínima para manter o sinal</span><select id="lfLim">${(CAT.robusto ? CAT.robusto.limiares : [0.5, 0.55, 0.6]).map(x => `<option value="${x}">${Math.round(x * 100)}%</option>`).join("")}</select></label>
       </fieldset>`;
     $("#lfInd").onchange = troca; $("#lfRegra").onchange = trocaRegra;
-    $("#lfUni").onchange = () => { $("#lfListaBox").hidden = $("#lfUni").value !== "lista"; conta(); };
+    $("#lfUni").onchange = () => { $("#lfListaBox").hidden = $("#lfUni").value !== "lista"; vies(); conta(); };
     f.oninput = conta; f.onchange = conta; f.onsubmit = envia;
     $("#lfAddF").onclick = () => { addFiltro(); conta(); };
     $("#lfMeta").onchange = () => { $("#lfLimBox").hidden = !$("#lfMeta").checked; conta(); };
-    troca();
+    troca(); vies();
   }
 
   // ------------------------------------------------------------------ filtros de confluência
@@ -188,6 +196,14 @@
     });
   }
 
+  const UNIS = { setores: "XLB, XLC, XLE, XLF, XLI, XLK, XLP, XLRE, XLU, XLV, XLY", multiativos: "SPY, QQQ, IWM, EFA, EEM, TLT, IEF, GLD", etfs: "SPY, QQQ, IWM" };
+  function vies() {
+    const u = $("#lfUni").value, el = $("#lfVies");
+    el.className = "lab-vies " + (UNIS[u] ? "ok" : "no");
+    el.innerHTML = UNIS[u] ? `<b>Sem viés de sobrevivência.</b> ${UNIS[u]}. Nenhum desses ETFs foi encerrado no período.`
+      : u === "sp100" ? "<b>Com viés de sobrevivência.</b> É a lista de hoje aplicada aos 10 anos: empresas que saíram do índice não estão nos dados, e as que entraram depois de subir estão. O resultado tende a sair melhor do que seria. Use para explorar; para confirmar, repita num universo sem viés."
+      : "<b>Atenção à seleção.</b> Ativos escolhidos hoje, com o conhecimento de hoje: a escolha pode carregar viés de sobrevivência.";
+  }
   function troca() {
     const ind = IND[$("#lfInd").value];
     $("#lfFormula").innerHTML = esc(ind.formula) + (ind.atraso ? ` <b>Confirmado com ${ind.atraso} barra(s) de atraso (sem olhar o futuro).</b>` : "");
@@ -231,7 +247,7 @@
     if (p.nivel) $("#lfNivel").value = junta(p.nivel);
     document.querySelectorAll("#lfParams input[data-p]").forEach(el => { if (p.espaco && p.espaco[el.dataset.p]) el.value = junta(p.espaco[el.dataset.p]); });
     $("#lfPt").value = junta(p.pt); $("#lfSl").value = junta(p.sl); $("#lfMax").value = junta(p.max_barras);
-    $("#lfUni").value = p.universo || "sp100"; $("#lfListaBox").hidden = $("#lfUni").value !== "lista";
+    $("#lfUni").value = p.universo || "sp100"; $("#lfListaBox").hidden = $("#lfUni").value !== "lista"; vies();
     $("#lfLista").value = (p.tickers || []).join(", "); $("#lfCusto").value = p.custo_bps ?? 5;
     $("#lfFiltros").innerHTML = ""; $("#lfAddF").hidden = false; (p.filtros || []).forEach(f => addFiltro(f));
     $("#lfMeta").checked = !!p.meta; $("#lfLimBox").hidden = !p.meta; if (p.meta) $("#lfLim").value = String(p.meta.limiar);
@@ -255,7 +271,7 @@
     [p.pt, p.sl, p.max_barras, p.nivel].forEach(v => { if (v) n *= Math.max(v.length, 1); });
     return n;
   }
-  const UNI = { sp100: "ações do S&P 100", etfs: "ETFs SPY, QQQ e IWM" };
+  const UNI = { sp100: "ações do S&P 100 (lista de hoje)", etfs: "ETFs SPY, QQQ e IWM", setores: "11 ETFs de setores dos EUA", multiativos: "8 ETFs multiativos" };
   function frase(p) {
     const ind = IND[p.ind], r = regrasDe(ind).find(x => x.tipo === p.tipo && x.saida === p.saida && (!x.dirFixa || x.dirFixa === p.direcao)) || { rot: p.tipo };
     const dir = r.dirFixa ? "" : p.direcao === "acima" ? " para cima" : " para baixo";
@@ -353,7 +369,7 @@
   }
 
   // ------------------------------------------------------------------ resultado de um teste
-  const SUBS = [["resumo", "Resumo"], ["validacao", "Validação"], ["contexto", "Contexto"], ["meta", "Meta-labeling"], ["detalhes", "Detalhes"]];
+  const SUBS = [["resumo", "Resumo"], ["dados", "Dados"], ["validacao", "Validação"], ["contexto", "Contexto"], ["meta", "Meta-labeling"], ["detalhes", "Detalhes"]];
   function abre(id) {
     const h = $("#labResult");
     if (!JOBS) { h.innerHTML = `<p class="muted-note">Carregando…</p>`; return; }
@@ -369,7 +385,7 @@
       return;
     }
     const r = j.resultado, v = r.veredito;
-    const subs = SUBS.filter(([k]) => k !== "meta" || r.meta);
+    const subs = SUBS.filter(([k]) => (k !== "meta" || r.meta) && (k !== "dados" || r.dados_relatorio));
     if (!subs.some(([k]) => k === SUB)) SUB = "resumo";
     h.innerHTML = `${volta}
       <div class="lab-res-head"><div><h2 class="lab-h2">${nome}</h2>
@@ -382,7 +398,7 @@
       <div class="chart-card lab-res" id="labSub"></div>`;
     h.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { SUB = b.dataset.s; abre(id); });
     $("#lfBase").onclick = () => { preenche(j.pedido, j.nome); vai("novo"); };
-    const corpo = { resumo: resumoHtml, validacao: validacaoHtml, contexto: contextoHtml, meta: metaHtml, detalhes: detalhesHtml }[SUB](r, j);
+    const corpo = { resumo: resumoHtml, dados: dadosHtml, validacao: validacaoHtml, contexto: contextoHtml, meta: metaHtml, detalhes: detalhesHtml }[SUB](r, j);
     $("#labSub").innerHTML = corpo;
     const pb = $("#lfPaper"); if (pb) pb.onclick = () => inscreve(j.id, pb);
   }
@@ -409,7 +425,9 @@
     const chk = { dsr: `Sharpe deflacionado ${nf(r.dsr, 2)} (mín. ${nf(v.regras.dsr_min, 2)})`, pbo: `PBO ${r.pbo == null ? "—" : nf(r.pbo * 100, 0) + "%"} (máx. ${nf(v.regras.pbo_max * 100, 0)}%)`,
       trades: `${r.trades.n} operações (mín. ${v.regras.trades_min})`, caminhos: `Sharpe positivo em ${o.sharpe_caminhos.filter(s => s > 0).length} de ${r.n_caminhos} caminhos`,
       reserva: `Sharpe ${r.reserva ? nf(r.reserva.sharpe) : "—"} na reserva final (mín. > ${nf(v.regras.reserva_sharpe_min ?? 0, 0)})` };
-    return `<ul class="lab-checks">${Object.entries(v.checks).map(([k, ok]) => `<li class="${ok ? "ok" : "no"}">${ok ? "✓" : "✗"} ${chk[k]}</li>`).join("")}</ul>
+    const al = alertasDados(r);
+    return `${al.length ? `<div class="lab-alertas"><b>Alertas de dados</b><ul>${al.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+      <ul class="lab-checks">${Object.entries(v.checks).map(([k, ok]) => `<li class="${ok ? "ok" : "no"}">${ok ? "✓" : "✗"} ${chk[k]}</li>`).join("")}</ul>
       <div class="lab-kpis">
         ${kpi(nf(o.sharpe_medio), "Sharpe fora da amostra", `faixa ${nf(o.sharpe_p10)} a ${nf(o.sharpe_p90)} nos caminhos`)}
         ${kpi(nf(r.sharpe_exigido_pela_grade), "Sharpe que a sorte daria", `melhor de ${r.n_configs} tentativas ao acaso`)}
@@ -421,6 +439,29 @@
       <div class="lab-curve">${curva(r.curva, r.curva_reserva)}</div>
       ${reservaHtml(r)}
       ${paperBotao(j)}`;
+  }
+  function alertasDados(r) {
+    const d = r.dados_relatorio; if (!d) return [];
+    const a = [];
+    if (d.sobrevivencia.vies) a.push("Universo com viés de sobrevivência: o resultado tende a sair melhor do que seria.");
+    if (d.estacionariedade && d.estacionariedade.aviso) a.push(`Estacionariedade: ${d.estacionariedade.aviso}`);
+    if (d.vazamento && !d.vazamento.ok) a.push(d.vazamento.texto);
+    return a;
+  }
+  function dadosHtml(r) {
+    const d = r.dados_relatorio, c = d.cobertura, q = d.qualidade, e = d.estacionariedade, v = d.vazamento, sv = d.sobrevivencia;
+    const linha = (ok, tit, txt) => `<div class="lab-dado ${ok == null ? "" : ok ? "ok" : "no"}"><h4 class="lab-h4">${ok == null ? "" : ok ? "✓ " : "⚠ "}${tit}</h4>${txt}</div>`;
+    const tab = (cab, ls) => `<div class="lab-tab-wrap"><table class="lab-tab"><thead><tr>${cab.map(x => `<th scope="col">${x}</th>`).join("")}</tr></thead><tbody>${ls.join("")}</tbody></table></div>`;
+    return `<p class="muted-note lab-h4-1">Passo 2 do processo: de onde vêm os dados e o que foi feito com eles antes do teste. Base versão <code>${esc(d.versao)}</code>.</p>
+      ${linha(true, "Fonte e ajustes", `<p class="lab-leitura">${esc(q.fonte)}. ${q.conferidos} ativo(s) conferidos dia a dia contra a segunda fonte (${esc(q.segunda_fonte)}).</p>`)}
+      ${linha(q.correcoes.length ? null : true, "Outliers", q.correcoes.length
+        ? `<p class="lab-leitura">${q.correcoes.length} pico(s) falso(s) corrigido(s): a IB mostrou um movimento que a segunda fonte não confirma e que voltou no dia seguinte. O arquivo original não foi alterado; a barra corrigida usa os movimentos da segunda fonte.</p>` +
+          tab(["Ativo", "Data", "IB", "IB no dia seguinte", "Segunda fonte"], q.correcoes.map(x => `<tr><th scope="row">${esc(x.ticker)}</th><td>${esc(x.data)}</td><td>${nf(x.ret_ib_pct, 1)}%</td><td>${nf(x.ret_ib_seguinte_pct, 1)}%</td><td>${nf(x.ret_2a_fonte_pct, 1)}%</td></tr>`))
+        : `<p class="lab-leitura">Nenhum pico falso nestes ativos. Movimentos extremos que aparecem nos dados foram confirmados pela segunda fonte.</p>`)}
+      ${linha(c.comecam_depois.length ? null : true, "Cobertura", `<p class="lab-leitura">${c.historico_completo} de ${c.ativos} ativos têm o período inteiro.${c.comecam_depois.length ? ` Os demais entram só quando passam a existir: ${c.comecam_depois.map(x => `${esc(x.ticker)} (${esc(x.inicio)})`).join(", ")}.` : ""} Dias sem negociação não são preenchidos com preço inventado.</p>`)}
+      ${linha(!sv.vies, "Viés de sobrevivência", `<p class="lab-leitura">${esc(sv.texto)}</p>`)}
+      ${e && e.avaliados ? linha(!e.aviso, "Estacionariedade", `<p class="lab-leitura">Teste ${esc(e.teste)} sobre ${esc(e.serie)}: estacionária em ${e.estacionarios} de ${e.avaliados} ativos (${nf(e.pct, 0)}%, p mediano ${nf(e.p_mediano, 3)}).${e.aviso ? " " + esc(e.aviso) : " A regra compara uma série que oscila em torno de uma média estável, então o mesmo limite tem o mesmo significado ao longo dos 10 anos."}</p>`) : ""}
+      ${linha(v.ok, "Sem olhar o futuro", `<p class="lab-leitura">${esc(v.texto)}</p>`)}`;
   }
   function validacaoHtml(r) {
     const o = r.oos, e = r.estabilidade;
