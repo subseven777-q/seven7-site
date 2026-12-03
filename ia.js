@@ -58,11 +58,22 @@
 
   // ------------------------------------------------------------------ membros
   function relato(t) {                                  // markdown simples do relato: **negrito**, listas "- ", parágrafos
-    const html = [], lista = [];
-    const fecha = () => { if (lista.length) { html.push(`<ul>${lista.map(l => `<li>${l}</li>`).join("")}</ul>`); lista.length = 0; } };
+    const html = [], lista = [], tab = [];
+    const celulas = l => l.replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+    const fecha = () => {
+      if (lista.length) { html.push(`<ul>${lista.map(l => `<li>${l}</li>`).join("")}</ul>`); lista.length = 0; }
+      if (tab.length) {
+        const [h, ...rs] = tab.filter(l => !/^\|?[\s:|-]+\|?$/.test(l)).map(celulas);   // descarta a linha |---|
+        html.push(`<div class="ia-tab-w"><table class="ia-tab"><thead><tr>${h.map(c => `<th scope="col">${c}</th>`).join("")}</tr></thead>`
+          + `<tbody>${rs.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+        tab.length = 0;
+      }
+    };
     for (const bruto of String(t || "").split(/\n/)) {
       const l = esc(bruto.trim()).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/^#+\s*/, "");
       if (!l) { fecha(); continue; }
+      if (l.startsWith("|")) { if (!tab.length) fecha(); tab.push(l); continue; }
+      if (tab.length) fecha();
       if (/^[-*•]\s+/.test(l)) lista.push(l.replace(/^[-*•]\s+/, ""));
       else { fecha(); html.push(`<p>${l}</p>`); }
     }
