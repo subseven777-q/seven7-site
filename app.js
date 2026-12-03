@@ -951,6 +951,24 @@
     "pf.openst": { en: "OPEN", pt: "ABERTA" },
     "pf.pending": { en: "BUY STOP", pt: "ORDEM BUY STOP" },
     "pf.remove": { en: "Remove", pt: "Remover" },
+    "pf.sell": { en: "Sell", pt: "Vender" },
+    "pf.sellT": { en: "Sell", pt: "Vender" },
+    "pf.redeemT": { en: "Redeem", pt: "Resgatar" },
+    "pf.sellQty": { en: "Quantity to sell", pt: "Quantidade a vender" },
+    "pf.sellHave": { en: "you have", pt: "você tem" },
+    "pf.sellAll": { en: "All", pt: "Tudo" },
+    "pf.sellPx": { en: "Sale price", pt: "Preço de venda" },
+    "pf.sellVal": { en: "Amount to redeem", pt: "Valor a resgatar" },
+    "pf.sellDate": { en: "Sale date", pt: "Data da venda" },
+    "pf.sellGo": { en: "Confirm sale", pt: "Confirmar venda" },
+    "pf.redeemGo": { en: "Confirm redemption", pt: "Confirmar resgate" },
+    "pf.sellPrev": { en: "You receive {v} · realized result {r} ({p})", pt: "Você recebe {v} · resultado realizado {r} ({p})" },
+    "pf.sellBadQ": { en: "Enter a quantity greater than zero and up to what you have.", pt: "Informe uma quantidade maior que zero e até o que você tem." },
+    "pf.sellBadP": { en: "Enter the sale price.", pt: "Informe o preço de venda." },
+    "pf.sellBadV": { en: "Enter an amount greater than zero and up to the current value.", pt: "Informe um valor maior que zero e até o valor atual." },
+    "pf.sellBadD": { en: "The sale date can't be before the purchase date.", pt: "A data da venda não pode ser antes da data da compra." },
+    "pf.sellPxLoad": { en: "fetching the close of that day…", pt: "buscando o fechamento desse dia…" },
+    "pf.sold": { en: "SOLD", pt: "VENDIDA" },
     "pf.removeConfirm": { en: "Remove {tk} from your portfolio?", pt: "Remover {tk} do seu portfólio?" },
     "pf.more": { en: "More options", pt: "Mais opções" },
     "pf.clearPosD": { en: "Removes every position; keeps your deposit and history.", pt: "Remove todas as posições; mantém o depósito e o histórico." },
@@ -2749,6 +2767,83 @@
     try { await sb.from("portfolio_moves").insert({ position_id: ex.id, chave: String(k).slice(0, 60), origem: "compra", ...mv }); } catch (e) { /* histórico nunca bloqueia */ }
     return { q: q1, e: e1 };
   }
+  // ---- VENDA (parcial ou total) de posição livre ----
+  // Ação/FII/ETF/cripto: quantidade e preço; o preço médio das que ficam não muda; lucro da parte vendida vai para "realized"
+  // e o dinheiro recebido para "withdrawn" (saiu da carteira). Venda total: status "closed" com data e preço de saída
+  // (a posição continua listada e na curva até o dia da venda). Renda fixa: resgate por valor.
+  function abreVenda(btn, p) {
+    if (!p) return;
+    const tr = btn.closest("tr"), nx = tr.nextElementSibling;
+    if (nx && nx.classList.contains("pf-sell-row")) { nx.remove(); return; }
+    document.querySelectorAll(".pf-sell-row").forEach(e => e.remove());
+    const rf = ehRF(p), hoje = new Date().toISOString().slice(0, 10), q0 = Number(p.quantity) || 0;
+    const cp = Number(p.current_price ?? (rf ? p.invested : p.entry)) || 0, e0 = Number(p.entry) || cp, d0 = String(p.added_at || hoje).slice(0, 10);
+    const cm = SIMB[moedaDe(p)] || moedaDe(p) + " ", fmt = v => cm + " " + Number(v).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: v < 1 ? 6 : 2 });
+    const fq = v => Number(v).toLocaleString(locale(), { maximumFractionDigits: 8 });
+    const row = document.createElement("tr"); row.className = "pf-sell-row";
+    row.innerHTML = `<td colspan="8"><div class="pf-sell-box">
+      <b class="pf-sell-h">${rf ? t("pf.redeemT") : t("pf.sellT")} ${esc(p.ticker)}</b>
+      <div class="ff-grid">
+        ${rf ? `<label>${t("pf.sellVal")} <small>(${fmt(cp)})</small><input id="psV" type="number" inputmode="decimal" min="0" step="any"></label>`
+             : `<label>${t("pf.sellQty")} <small>(${t("pf.sellHave")} ${fq(q0)})</small><input id="psQ" type="number" inputmode="decimal" min="0" step="any"></label>
+                <label>${t("pf.sellPx")}<input id="psP" type="number" inputmode="decimal" min="0" step="any" value="${cp || ""}"></label>`}
+        <label>${t("pf.sellDate")}<input id="psD" type="date" value="${hoje}" min="${d0}" max="${hoje}"></label>
+      </div>
+      <p class="ff-preview" id="psPrev" aria-live="polite"></p>
+      <div><button type="button" class="btn btn-ghost" id="psAll">${t("pf.sellAll")}</button> <button type="button" class="btn btn-primary" id="psGo">${rf ? t("pf.redeemGo") : t("pf.sellGo")}</button>
+        <span role="status" aria-live="polite" class="add-msg" id="psMsg"></span></div></div></td>`;
+    tr.after(row);
+    const $r = s2 => row.querySelector(s2), msg = $r("#psMsg"), say = k => { msg.textContent = t(k); msg.className = "add-msg err"; };
+    const prev = () => {
+      const el = $r("#psPrev");
+      if (rf) { const a = parseFloat($r("#psV").value); if (!(a > 0)) { el.textContent = ""; return; }
+        const inv = Number(p.invested) || cp, rr = a / cp * (cp - inv);
+        el.textContent = interp(t("pf.sellPrev"), { v: fmt(a), r: fmt(rr), p: fmtPct(inv > 0 ? (cp / inv - 1) * 100 : 0) }); return; }
+      const q = parseFloat($r("#psQ").value), px = parseFloat($r("#psP").value);
+      if (!(q > 0 && px > 0)) { el.textContent = ""; return; }
+      el.textContent = interp(t("pf.sellPrev"), { v: fmt(q * px), r: fmt(q * (px - e0)), p: fmtPct((px / e0 - 1) * 100) });
+    };
+    row.querySelectorAll("input").forEach(i => i.addEventListener("input", prev));
+    $r("#psAll").onclick = () => { if (rf) $r("#psV").value = r2(cp); else $r("#psQ").value = q0; prev(); };
+    if (!rf) $r("#psD").onchange = async () => {             // venda em data passada: fechamento daquele dia (dá para editar)
+      const d = $r("#psD").value;
+      if (!d || d === hoje) { $r("#psP").value = cp || ""; prev(); return; }
+      if (p.asset_class === "moeda") return;
+      $r("#psPrev").textContent = t("pf.sellPxLoad");
+      const px = await precoNaData({ chave: p.price_symbol || p.ticker, price_symbol: p.price_symbol, ticker: p.ticker, currency: moedaDe(p) }, d);
+      if (px > 0 && $r("#psD").value === d) $r("#psP").value = r6(px);
+      prev();
+    };
+    $r("#psGo").onclick = async () => {
+      if (!sb || !USER || USER.id === "preview") return say("sig.addErr");
+      let dia = $r("#psD").value || hoje; if (dia > hoje) dia = hoje;
+      if (dia < d0) return say("pf.sellBadD");
+      const real0 = Number(p.realized) || 0, wd0 = Number(p.withdrawn) || 0;
+      let patch, fator = null;
+      if (rf) {
+        const a = parseFloat($r("#psV").value);
+        if (!(a > 0) || a > cp + 0.005) return say("pf.sellBadV");
+        const inv = Number(p.invested) || cp, fr = Math.min(1, a / cp), real = real0 + fr * (cp - inv);
+        if (a >= cp - 0.005) patch = { status: "closed", exit_at: dia, exit_price: r2(cp), realized: r6(real), withdrawn: r2(wd0 + cp) };
+        else { patch = { invested: r2(inv * (1 - fr)), current_price: r2(cp - a), entry: r6(Number(p.entry ?? inv) * (1 - fr)), realized: r6(real), withdrawn: r2(wd0 + a) }; fator = 1 - fr; }
+      } else {
+        const q = parseFloat($r("#psQ").value), px = parseFloat($r("#psP").value);
+        if (!(q > 0) || q > q0 * (1 + 1e-9)) return say("pf.sellBadQ");
+        if (!(px > 0)) return say("pf.sellBadP");
+        const real = real0 + q * (px - e0), wd = r2(wd0 + q * px);
+        if (q >= q0 - 1e-9) patch = { status: "closed", exit_at: dia, exit_price: r6(px), current_price: r6(px), ret_pct: r2((px / e0 - 1) * 100), realized: r6(real), withdrawn: wd };
+        else { patch = { quantity: r6(q0 - q), realized: r6(real), withdrawn: wd }; fator = (q0 - q) / q0; }
+      }
+      $r("#psGo").disabled = true;
+      const { error } = await sb.from("portfolio_positions").update(patch).eq("id", p.id);
+      if (error) { $r("#psGo").disabled = false; return say("sig.addErr"); }
+      if (fator != null) {                                  // venda parcial: a posição encolhe nesse dia (curva do passado)
+        try { await sb.from("portfolio_moves").insert({ position_id: p.id, chave: String(chaveAtivo(p)).slice(0, 60), origem: "venda", dia, fator: r6(fator) }); } catch (e) { /* histórico nunca bloqueia */ }
+      }
+      track("pos_sell", { tipo: p.asset_class, total: patch.status === "closed" ? 1 : 0 });
+      renderPortfolio();
+    };
+  }
   let PF_FORM_OPEN = false;
   const PF_N = () => (innerWidth < 768 ? 4 : 8);   // no celular cada posição é um cartão alto
   let PF_ALL = false;          // tabela de posições: mostra só as 8 primeiras até pedir "ver todas"
@@ -2822,11 +2917,12 @@
   }
   // números do topo da Minha mesa (valor, resultado, acertos) — mesma conta para todas as visões
   function pfContabil(pos, dep, base, fx, A) {
-    const temLivre = pos.some(x => ehLivre(x) && x.status === "open");
-    let V = 0, C = 0, R = 0, fech = 0, won = 0, lost = 0, open = 0;
+    const temLivre = pos.some(x => ehLivre(x) && (x.status === "open" || (Number(x.withdrawn) || 0) > 0));
+    let V = 0, C = 0, R = 0, P = 0, fech = 0, won = 0, lost = 0, open = 0;
     pos.forEach(x => {
       const f = fatorBase(x, pos, dep, base, fx, A);
       R += (Number(x.realized) || 0) * f;
+      P += (Number(x.withdrawn) || 0) * f;                // vendido pelo usuário: o dinheiro saiu da carteira
       if (x.status === "won") won++; else if (x.status === "lost") lost++;
       if (x.status === "open") { const v = vcNativo(x, dep); V += v.V * f; C += v.C * f; open++; }
       else if ((x.status === "won" || x.status === "lost" || x.status === "closed") && !ehLivre(x))
@@ -2834,7 +2930,8 @@
     });
     const res = V - C + R + fech, closed = won + lost;
     let value, total_return;
-    if (temLivre) { value = V + fech; const K = C - R; total_return = K > 0 ? res / K * 100 : null; }   // K = capital aplicado
+    // K = capital aplicado: custo do que está aberto − lucro realizado que ficou na carteira (HRP) + dinheiro que saiu nas vendas
+    if (temLivre) { value = V + fech; const K = C - R + P; total_return = K > 0 ? res / K * 100 : null; }
     else { value = dep + res; total_return = dep > 0 ? res / dep * 100 : null; }                      // só estratégias: sobre o depósito
     return { value, total_return, resultado: res, win_rate: closed ? won / closed * 100 : null, n_open: open };
   }
@@ -3036,6 +3133,9 @@
       { id: "p5", ticker: "BBSE3", market: "BR", tv_symbol: "BMFBOVESPA:BBSE3", entry: 38, current_price: 40, alloc_pct: 7, status: "open", ret_pct: 5.3, added_at: "2025-07-01", strategy: "dividends" },
       { id: "p6", ticker: "META", market: "US", tv_symbol: "META", entry: 735, stop: 661.5, tp: 845, current_price: 712, alloc_pct: 4, status: "pending", ret_pct: 0, added_at: "2026-10-05", strategy: "po3", entry_type: "stop" },
     ];
+    if (/[?&]pvlivre=1/.test(location.search)) positions.push(      // só localhost: posições livres p/ testar compra/venda
+      { id: "p7", ticker: "ITUB4", market: "BR", currency: "BRL", price_symbol: "ITUB4.SA", asset_class: "acao_br", quantity: 100, entry: 32, current_price: 36, status: "open", ret_pct: 12.5, added_at: "2026-08-10", strategy: "livre", alloc_pct: 0, realized: 0, withdrawn: 0 },
+      { id: "p8", ticker: "CDB Banco X", market: "RF", currency: "BRL", asset_class: "rf_br", rf_index: "CDI", rf_rate: 110, invested: 1000, entry: 1000, current_price: 1040, status: "open", ret_pct: 4, added_at: "2026-06-01", strategy: "livre", alloc_pct: 0, realized: 0, withdrawn: 0 });
     const stats = {
       value: 11800, total_return: 18.0, win_rate: 62, max_dd: 9.2, vol_drag: 1.1, spy_return: 10, bova_return: 5, curve: mkCurve(0.18),
       by_strategy: {
@@ -3356,7 +3456,7 @@
         const rows = viewPos.map((p, pi) => {
           let [retc, stcls, stl] = smap[p.status] || smap.open;
           const free = p.strategy === "livre", rf = free && /^rf_/.test(p.asset_class || "");
-          if (free) { stcls = "flat"; stl = t("pf.noSignal"); retc = p.ret_pct > 0 ? "pos" : p.ret_pct < 0 ? "neg" : ""; }
+          if (free) { stcls = "flat"; stl = p.status === "closed" ? t("pf.sold") : t("pf.noSignal"); retc = p.ret_pct > 0 ? "pos" : p.ret_pct < 0 ? "neg" : ""; }
           const size = !free ? `${nf(p.alloc_pct, 1)}%` : rf ? ccyM(p, p.invested) : `${Number(p.quantity || 0).toLocaleString(locale(), { maximumFractionDigits: 8 })} un`;
           const th = rf ? taxaHoje(p) : null;
           const entryC = rf ? `${nf(p.rf_rate, 2)}${p.rf_index === "CDI" || p.rf_index === "SELIC" ? "% " + p.rf_index : p.rf_index === "IPCA" ? "% + IPCA" : "% a.a."}${th != null && (p.rf_index === "CDI" || p.rf_index === "SELIC" || p.rf_index === "IPCA") ? `<br><small class="rf-hoje" title="${t("pf.rfHojeT")}">≈ ${nf(th, 2)}% ${t("pf.rfHoje")}</small>` : ""}` : free ? ccyM(p, p.entry) : fmtNum(p.entry);
@@ -3366,7 +3466,7 @@
             <td class="num">${entryC}</td><td class="num">${curC}</td>
             <td><span class="st ${stcls}">${stl}</span></td>
             <td class="num ${retc}">${p.status === "pending" ? "—" : (p.ret_pct == null ? "—" : fmtPct(p.ret_pct))}</td>
-            <td><button class="pf-del" data-id="${p.id}" data-tk="${esc(p.ticker)}" title="${t("pf.remove")}" aria-label="${t("pf.remove")} ${esc(p.ticker)}">${ic("x")}</button></td></tr>`;
+            <td class="pf-acts">${free && p.status === "open" ? `<button class="pf-sell" data-id="${p.id}" aria-label="${t("pf.sell")} ${esc(p.ticker)}">${t("pf.sell")}</button>` : ""}<button class="pf-del" data-id="${p.id}" data-tk="${esc(p.ticker)}" title="${t("pf.remove")}" aria-label="${t("pf.remove")} ${esc(p.ticker)}">${ic("x")}</button></td></tr>`;
         }).join("");
         html += `<div class="table-wrap blotter-scroll pf-pos ${PF_ALL ? "" : "collapsed"}" style="margin-top:18px"><table class="sig-table"><thead><tr>
           <th>${t("sig.ticker")}</th><th>${t("pf.added")}</th><th class="num">${t("pf.alloc")}</th><th class="num">${t("sig.entry")}</th><th class="num">${t("pf.current")}</th><th>${t("sig.state")}</th><th class="num">${t("pf.pl")}</th><th></th>
@@ -3393,6 +3493,7 @@
     };
     wireFreePositionForm();
     renderPortfolioQuant(d);
+    host.querySelectorAll(".pf-sell").forEach(b => b.onclick = () => abreVenda(b, positions.find(p => String(p.id) === b.dataset.id)));
     host.querySelectorAll(".pf-del").forEach(b => b.onclick = async () => {
       if (!sb || !USER || USER.id === "preview") return;
       if (!confirm(interp(t("pf.removeConfirm"), { tk: b.dataset.tk || "" }))) return;
