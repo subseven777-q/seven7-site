@@ -105,9 +105,15 @@
         <p class="lab-vies" id="lfVies"></p>
       </fieldset>
       <fieldset class="lab-etapa"><legend><span class="lab-n">3</span> Variável que mede a hipótese</legend>
-        <p class="lab-formula">Escolha o indicador que traduz o mecanismo em número. Ex.: sobre-reação de curto prazo pode ser medida pelo IFR; tendência, por médias móveis ou ADX.</p>
+        <p class="lab-formula">Escolha o indicador que traduz o mecanismo em número. Comece com poucas variáveis bem justificadas: cada uma a mais aumenta a chance de achar um padrão por sorte. Os fatores clássicos da literatura (momentum 12-1, reversão, volatilidade, máxima de 52 semanas, iliquidez) estão no grupo Fatores.</p>
         <label class="lab-l"><span class="lab-lt">Indicador</span><select id="lfInd">${opcoesInd("rsi")}</select></label>
         <p class="lab-formula" id="lfFormula"></p>
+        <label class="lab-l" id="lfTransfBox"><span class="lab-lt">Forma da variável <small>z-score e rank deixam a variável comparável entre ativos e épocas</small></span>
+          <select id="lfTransf"><option value="bruto">Valor do indicador</option><option value="z">Z-score no histórico do próprio ativo (252 dias)</option><option value="rank">Rank entre os ativos do universo no dia (percentil 0 a 100)</option></select></label>
+        <p class="lab-formula" id="lfTransfNota" hidden></p>
+        <div class="lab-sub">Previsão <small>declare antes do teste; o relatório diz se os dados confirmam</small></div>
+        <p class="lab-prev">Quanto maior a variável, <select id="lfSinal" aria-label="sentido do retorno"><option value="">escolha</option><option value="+">maior</option><option value="-">menor</option></select>
+          o retorno nos próximos <select id="lfHor" aria-label="horizonte em dias">${((CAT.variavel && CAT.variavel.horizontes) || [1, 5, 20]).map(h => `<option value="${h}"${h === 5 ? " selected" : ""}>${h}</option>`).join("")}</select> dias.</p>
         <label class="lab-l"><span class="lab-lt">Regra de entrada</span><select id="lfRegra"></select></label>
         <div class="lab-row">
           <label class="lab-l" id="lfDirBox"><span class="lab-lt">Direção</span><select id="lfDir"><option value="acima">cruza para cima</option><option value="abaixo">cruza para baixo</option></select></label>
@@ -131,10 +137,11 @@
         <label class="lab-check"><input type="checkbox" id="lfMeta"> Descartar sinais com baixa chance, usando um segundo modelo treinado só no período de treino</label>
         <label class="lab-l" id="lfLimBox" hidden><span class="lab-lt">Chance mínima para manter o sinal</span><select id="lfLim">${(CAT.robusto ? CAT.robusto.limiares : [0.5, 0.55, 0.6]).map(x => `<option value="${x}">${Math.round(x * 100)}%</option>`).join("")}</select></label>
       </fieldset>`;
-    $("#lfInd").onchange = troca; $("#lfRegra").onchange = trocaRegra;
-    $("#lfUni").onchange = () => { $("#lfListaBox").hidden = $("#lfUni").value !== "lista"; vies(); conta(); };
+    $("#lfInd").onchange = troca; $("#lfRegra").onchange = trocaRegra; $("#lfTransf").onchange = () => trocaTransf();
+    $("#lfUni").onchange = () => { $("#lfListaBox").hidden = $("#lfUni").value !== "lista"; vies(); trocaTransf(); };
     f.oninput = conta; f.onchange = conta; f.onsubmit = envia;
     $("#lfAddF").onclick = () => { addFiltro(); conta(); };
+    $("#lfLista").addEventListener("input", () => trocaTransf(true));
     $("#lfMeta").onchange = () => { $("#lfLimBox").hidden = !$("#lfMeta").checked; conta(); };
     troca(); vies();
   }
@@ -215,8 +222,31 @@
   function trocaRegra() {
     const ind = IND[$("#lfInd").value], r = regrasDe(ind)[+$("#lfRegra").value];
     $("#lfNivelBox").hidden = r.tipo !== "cruza_nivel";
-    if (r.tipo === "cruza_nivel") $("#lfNivel").value = r.nivel;
+    if (r.tipo === "cruza_nivel") $("#lfNivel").value = $("#lfTransf").value === "z" ? "1" : $("#lfTransf").value === "rank" ? "80" : r.nivel;
     $("#lfDirBox").hidden = !!r.dirFixa;
+    const ok = ((CAT.variavel && CAT.variavel.transf_tipos) || ["cruza_nivel", "inclinacao"]).includes(r.tipo);
+    if (!ok) $("#lfTransf").value = "bruto";
+    $("#lfTransf").disabled = !ok;
+    trocaTransf(true);
+  }
+  // quantos ativos o universo tem: o rank entre ativos precisa de 10 ou mais
+  function nAtivos() {
+    const u = $("#lfUni").value;
+    if (u === "lista") return $("#lfLista").value.split(/[,;\s]+/).filter(Boolean).length;
+    return u === "sp100" ? 100 : (UNIS[u] || "").split(",").length;
+  }
+  function trocaTransf(semNivel) {
+    const t = $("#lfTransf").value, el = $("#lfTransfNota"), min = (CAT.variavel && CAT.variavel.xs_min_ativos) || 10;
+    const rank = $("#lfTransf").querySelector('[value="rank"]'); rank.disabled = nAtivos() < min;
+    if (t === "rank" && rank.disabled) $("#lfTransf").value = "bruto";
+    const tt = $("#lfTransf").value;
+    el.hidden = tt === "bruto";
+    el.textContent = tt === "z" ? "O nível passa a ser em desvios padrão: 1 = um desvio acima da média do último ano do próprio ativo."
+      : tt === "rank" ? "O nível passa a ser um percentil: 80 = o ativo está entre os 20% com maior valor do universo naquele dia." : "";
+    if (!semNivel || tt !== "bruto") {
+      const ind = IND[$("#lfInd").value], r = regrasDe(ind)[+$("#lfRegra").value];
+      if (r.tipo === "cruza_nivel" && !semNivel) $("#lfNivel").value = tt === "z" ? "1" : tt === "rank" ? "80" : r.nivel;
+    }
     conta();
   }
   function pedido() {
@@ -225,7 +255,8 @@
     document.querySelectorAll("#lfParams input[data-p]").forEach(i => { espaco[i.dataset.p] = lista(i.value).slice(0, 4); });
     const p = { ind: ind.id, tipo: r.tipo, saida: r.saida, direcao: r.dirFixa || $("#lfDir").value, lado: +$("#lfLado").value,
       espaco, pt: lista($("#lfPt").value).slice(0, 4), sl: lista($("#lfSl").value).slice(0, 4), max_barras: lista($("#lfMax").value).slice(0, 4),
-      universo: $("#lfUni").value, custo_bps: +($("#lfCusto").value || 5) };
+      universo: $("#lfUni").value, custo_bps: +($("#lfCusto").value || 5), transf: $("#lfTransf").value,
+      variavel: { sinal: $("#lfSinal").value, horizonte: +$("#lfHor").value } };
     if (r.outra) p.outra = r.outra;
     const fs = filtros(); if (fs.length) p.filtros = fs;
     p.hipotese = { premio: $("#lfPremio").value, mecanismo: $("#lfMec").value.trim().slice(0, 400),
@@ -238,13 +269,14 @@
   // carrega um pedido antigo no formulário ("usar como base")
   function preenche(p, nome) {
     const ind = IND[p.ind]; if (!ind) return;
-    $("#lfInd").value = p.ind; troca();
+    $("#lfInd").value = p.ind; $("#lfTransf").value = p.transf || "bruto"; troca();
     const i = regrasDe(ind).findIndex(r => r.tipo === p.tipo && r.saida === p.saida && (!r.dirFixa || r.dirFixa === p.direcao) && (!r.outra || r.outra === p.outra));
     if (i >= 0) $("#lfRegra").value = i;
     trocaRegra();
     if (p.direcao) $("#lfDir").value = p.direcao;
     $("#lfLado").value = String(p.lado || 1);
     if (p.nivel) $("#lfNivel").value = junta(p.nivel);
+    if (p.variavel) { $("#lfSinal").value = p.variavel.sinal || ""; $("#lfHor").value = String(p.variavel.horizonte || 5); }
     document.querySelectorAll("#lfParams input[data-p]").forEach(el => { if (p.espaco && p.espaco[el.dataset.p]) el.value = junta(p.espaco[el.dataset.p]); });
     $("#lfPt").value = junta(p.pt); $("#lfSl").value = junta(p.sl); $("#lfMax").value = junta(p.max_barras);
     $("#lfUni").value = p.universo || "sp100"; $("#lfListaBox").hidden = $("#lfUni").value !== "lista"; vies();
@@ -271,13 +303,15 @@
     [p.pt, p.sl, p.max_barras, p.nivel].forEach(v => { if (v) n *= Math.max(v.length, 1); });
     return n;
   }
+  const TRF = { bruto: "a variável", z: "o z-score da variável", rank: "o rank da variável entre os ativos" };
   const UNI = { sp100: "ações do S&P 100 (lista de hoje)", etfs: "ETFs SPY, QQQ e IWM", setores: "11 ETFs de setores dos EUA", multiativos: "8 ETFs multiativos" };
   function frase(p) {
     const ind = IND[p.ind], r = regrasDe(ind).find(x => x.tipo === p.tipo && x.saida === p.saida && (!x.dirFixa || x.dirFixa === p.direcao)) || { rot: p.tipo };
     const dir = r.dirFixa ? "" : p.direcao === "acima" ? " para cima" : " para baixo";
-    const niv = p.tipo === "cruza_nivel" && p.nivel && p.nivel.length ? ` ${junta(p.nivel)}` : "";
+    const niv = p.tipo === "cruza_nivel" && p.nivel && p.nivel.length ? ` ${junta(p.nivel)}${p.transf === "z" ? " desvio(s)" : p.transf === "rank" ? " (percentil)" : ""}` : "";
     const uni = p.universo === "lista" ? `${(p.tickers || []).length} ativo(s) escolhido(s)` : UNI[p.universo];
-    return `<b>${p.lado > 0 ? "Compra" : "Venda"}</b> quando ${esc(/^[A-ZÁ-Ú][a-zá-ú]/.test(r.rot) ? r.rot.charAt(0).toLowerCase() + r.rot.slice(1) : r.rot)}${esc(niv)}${dir}. ` +
+    const pre = p.transf === "z" ? "(em z-score) " : p.transf === "rank" ? "(em rank entre os ativos) " : "";
+    return `<b>${p.lado > 0 ? "Compra" : "Venda"}</b> quando ${pre}${esc(/^[A-ZÁ-Ú][a-zá-ú]/.test(r.rot) ? r.rot.charAt(0).toLowerCase() + r.rot.slice(1) : r.rot)}${esc(niv)}${dir}. ` +
       `Sai no alvo de ${junta(p.pt)}× a volatilidade, no stop de ${junta(p.sl)}× ou em ${junta(p.max_barras)} dias. ` +
       `Em ${esc(uni)}, com custo de ${nf(p.custo_bps ?? 5, 0)} bps por lado.` +
       (p.filtros ? ` Só vale com ${p.filtros.length} condição(ões) de confluência.` : "") +
@@ -286,10 +320,14 @@
   function conta() {
     if (!$("#lfInd")) return;
     const p = pedido(), n = combos(p), max = CAT.limites.configs, R = CAT.veredito || {}, falta = faltaHip(p.hipotese);
+    const faltaPrev = !p.variavel.sinal;
     $("#labResumoCorpo").innerHTML = `<h3 class="lab-h3">Resumo do pedido</h3>
       <div class="lab-sub">Hipótese</div>
       ${falta.length ? `<p class="lab-falta">Falta descrever ${falta.join(", ")}. Sem hipótese econômica o teste não roda.</p>`
         : `<p class="lab-frase"><b>${esc(premioCurto(p.hipotese.premio))}.</b> ${esc(p.hipotese.mecanismo)}</p>`}
+      <div class="lab-sub">Previsão</div>
+      ${faltaPrev ? `<p class="lab-falta">Falta declarar a previsão (etapa 3): quanto maior a variável, maior ou menor o retorno.</p>`
+        : `<p class="lab-frase">Quanto maior ${esc(TRF[p.transf] || "a variável")}, <b>${p.variavel.sinal === "+" ? "maior" : "menor"}</b> o retorno nos próximos ${p.variavel.horizonte} dias.</p>`}
       <div class="lab-sub">Modelo</div>
       <p class="lab-frase">${frase(p)}</p>
       <div class="lab-tent ${n > max ? "neg" : ""}"><b>${n}</b> ${n === 1 ? "combinação" : "combinações"}${n > max ? ` (máximo ${max})` : ""}</div>
@@ -303,12 +341,12 @@
         <li>Sharpe acima de zero na reserva final</li>
       </ul>
 `;
-    $("#lfGo").disabled = n > max || falta.length > 0;
+    $("#lfGo").disabled = n > max || falta.length > 0 || faltaPrev;
   }
   async function envia(e) {
     e.preventDefault();
     const S = window.S7, p = pedido();
-    if (combos(p) > CAT.limites.configs || faltaHip(p.hipotese).length) return;
+    if (combos(p) > CAT.limites.configs || faltaHip(p.hipotese).length || !p.variavel.sinal) return;
     if (PV) { $("#lfMsg").textContent = "Pré-visualização: pedido montado, não enviado."; return; }
     $("#lfGo").disabled = true; $("#lfMsg").textContent = "Enviando…";
     const { error } = await S.sb().from("lab_jobs").insert({ pedido: p, nome: $("#lfNome").value.trim().slice(0, 80) || null });
@@ -369,7 +407,7 @@
   }
 
   // ------------------------------------------------------------------ resultado de um teste
-  const SUBS = [["resumo", "Resumo"], ["dados", "Dados"], ["validacao", "Validação"], ["contexto", "Contexto"], ["meta", "Meta-labeling"], ["detalhes", "Detalhes"]];
+  const SUBS = [["resumo", "Resumo"], ["dados", "Dados"], ["variavel", "Variável"], ["validacao", "Validação"], ["contexto", "Contexto"], ["meta", "Meta-labeling"], ["detalhes", "Detalhes"]];
   function abre(id) {
     const h = $("#labResult");
     if (!JOBS) { h.innerHTML = `<p class="muted-note">Carregando…</p>`; return; }
@@ -385,7 +423,7 @@
       return;
     }
     const r = j.resultado, v = r.veredito;
-    const subs = SUBS.filter(([k]) => (k !== "meta" || r.meta) && (k !== "dados" || r.dados_relatorio));
+    const subs = SUBS.filter(([k]) => (k !== "meta" || r.meta) && (k !== "dados" || r.dados_relatorio) && (k !== "variavel" || r.variavel));
     if (!subs.some(([k]) => k === SUB)) SUB = "resumo";
     h.innerHTML = `${volta}
       <div class="lab-res-head"><div><h2 class="lab-h2">${nome}</h2>
@@ -398,7 +436,7 @@
       <div class="chart-card lab-res" id="labSub"></div>`;
     h.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { SUB = b.dataset.s; abre(id); });
     $("#lfBase").onclick = () => { preenche(j.pedido, j.nome); vai("novo"); };
-    const corpo = { resumo: resumoHtml, dados: dadosHtml, validacao: validacaoHtml, contexto: contextoHtml, meta: metaHtml, detalhes: detalhesHtml }[SUB](r, j);
+    const corpo = { resumo: resumoHtml, dados: dadosHtml, variavel: variavelHtml, validacao: validacaoHtml, contexto: contextoHtml, meta: metaHtml, detalhes: detalhesHtml }[SUB](r, j);
     $("#labSub").innerHTML = corpo;
     const pb = $("#lfPaper"); if (pb) pb.onclick = () => inscreve(j.id, pb);
   }
@@ -462,6 +500,41 @@
       ${linha(!sv.vies, "Viés de sobrevivência", `<p class="lab-leitura">${esc(sv.texto)}</p>`)}
       ${e && e.avaliados ? linha(!e.aviso, "Estacionariedade", `<p class="lab-leitura">Teste ${esc(e.teste)} sobre ${esc(e.serie)}: estacionária em ${e.estacionarios} de ${e.avaliados} ativos (${nf(e.pct, 0)}%, p mediano ${nf(e.p_mediano, 3)}).${e.aviso ? " " + esc(e.aviso) : " A regra compara uma série que oscila em torno de uma média estável, então o mesmo limite tem o mesmo significado ao longo dos 10 anos."}</p>`) : ""}
       ${linha(v.ok, "Sem olhar o futuro", `<p class="lab-leitura">${esc(v.texto)}</p>`)}`;
+  }
+  // passo 3: a variável tem poder preditivo antes de virar regra?
+  function variavelHtml(r) {
+    const v = r.variavel, e = v.expectativa, b = v.base, hd = e.horizonte;
+    const tab = (cab, ls) => `<div class="lab-tab-wrap"><table class="lab-tab"><thead><tr>${cab.map(x => `<th scope="col">${x}</th>`).join("")}</tr></thead><tbody>${ls.join("")}</tbody></table></div>`;
+    const sinal = e.sinal === "+" ? 1 : -1, cls = (x, t) => x == null ? "" : Math.sign(x) === sinal && Math.abs(t || 0) >= 2 ? "pos" : Math.sign(x) === -sinal && Math.abs(t || 0) >= 2 ? "neg" : "";
+    const CON = { confirma: ["ok", "Os dados confirmam a previsão"], contradiz: ["no", "Os dados contradizem a previsão"],
+      sem_evidencia: ["", "Sem evidência de poder preditivo"], insuficiente: ["", "Dados insuficientes"] }[v.conclusao] || ["", ""];
+    const forma = { bruto: "valor do indicador", z: "z-score no histórico do ativo", rank: "rank entre os ativos no dia" }[v.variavel.transf] || "";
+    const xs = v.ic.some(x => x.xs != null);
+    const linhasIc = v.ic.map(x => `<tr${x.h === hd ? ' class="lab-destaque"' : ""}><th scope="row">${x.h} ${x.h === 1 ? "dia" : "dias"}${x.h === hd ? " (declarado)" : ""}</th>
+      ${xs ? `<td class="${cls(x.xs, x.xs_t)}">${nf(x.xs, 3)}</td><td>${nf(x.xs_t, 1)}</td>` : ""}
+      <td class="${cls(x.ts, x.ts_t)}">${nf(x.ts, 3)}</td><td>${nf(x.ts_t, 1)}</td><td>${x.ts_sinal_pct == null ? "—" : nf(x.ts_sinal_pct, 0) + "%"}</td></tr>`);
+    const q = v.quintis, qm = q.q.reduce((a, x) => a + (x.ret_bps || 0), 0) / q.q.length;   // excesso sobre a média dos 5
+    const qx = q.q.map(x => ({ ...x, ex: x.ret_bps == null ? null : x.ret_bps - qm })), qmax = Math.max(...qx.map(x => Math.abs(x.ex || 0)), 0.1);
+    const red = v.redundancia || [];
+    return `<p class="muted-note lab-h4-1">Passo 3 do processo: antes da regra, a variável carrega informação sobre o retorno futuro? ${esc(v.nota)}</p>
+      <div class="lab-dado ${CON[0]}"><h4 class="lab-h4">${CON[0] === "ok" ? "✓ " : CON[0] === "no" ? "⚠ " : ""}${CON[1]}</h4>
+        <p class="lab-leitura">Previsão registrada antes do teste: quanto maior ${esc(v.variavel.indicador)} (${esc(forma)}), <b>${e.sinal === "+" ? "maior" : "menor"}</b> o retorno nos próximos ${hd} dias. ${esc(v.texto)}</p>
+        <p class="muted-note">Medida principal: ${b === "xs" ? "correlação entre os ativos em cada data (a variável escolhe quais ativos vão melhor?)" : "correlação ao longo do tempo dentro de cada ativo (a variável indica quando o ativo vai melhor?)"}. ${v.variavel.ativos} ativos, ${esc(v.variavel.periodo ? v.variavel.periodo.join(" a ") : "")}.</p></div>
+      <h4 class="lab-h4">Correlação com o retorno futuro (IC) por horizonte</h4>
+      <p class="muted-note">IC é a correlação de postos entre a variável no fechamento e o retorno da abertura seguinte em diante. Em ações, um IC de 0,02 a 0,05 já é relevante; o que importa é ser consistente (t de 2 ou mais). Verde: no sentido declarado e significativo; vermelho: significativo no sentido oposto.</p>
+      ${tab([...["Horizonte"], ...(xs ? ["IC entre ativos", "t"] : []), "IC no tempo", "t", "Ativos no sentido"], linhasIc)}
+      <h4 class="lab-h4">Retorno médio por quinto da variável (${q.h} dias)</h4>
+      <p class="muted-note">A variável é dividida em cinco faixas ${esc(q.modo)}. Se a previsão estiver certa, o retorno ${e.sinal === "+" ? "sobe" : "cai"} da faixa 1 para a 5. ${q.passos_no_sentido == null ? "" : `${q.passos_no_sentido} de 4 passos no sentido declarado.`}</p>
+      <p class="muted-note">Barras: diferença de cada faixa para a média das cinco (${nf(qm, 1)} bps), para tirar o efeito do mercado no período.</p>
+      <div class="lab-quintis">${qx.map(x => `<div class="lab-qbar ${x.ex >= 0 ? "pos" : "neg"}"><span style="--w:${Math.abs(x.ex || 0) / qmax * 100}%"></span><b>Q${x.q}</b><em>${x.ex >= 0 ? "+" : ""}${nf(x.ex, 1)} bps <small>(${nf(x.ret_bps, 1)})</small></em></div>`).join("")}</div>
+      ${v.anos && v.anos.length ? `<h4 class="lab-h4">Estabilidade ano a ano (${hd} dias)</h4>
+        <p class="muted-note">Em ${nf(v.anos_no_sentido_pct, 0)}% dos anos o IC teve o sinal declarado. Uma relação real aparece na maioria dos anos, não em um ou dois.</p>
+        <div class="lab-anos">${v.anos.map(a => `<span class="${Math.sign(a.ic) === sinal ? "pos" : "neg"}"><b>${a.ano}</b>${nf(a.ic, 3)}</span>`).join("")}</div>` : ""}
+      ${red.length ? `<h4 class="lab-h4">Redundância com fatores clássicos</h4>
+        <p class="muted-note">${v.redundante ? `<b>A variável se parece muito com ${esc(v.redundante.fator)} (correlação ${nf(v.redundante.rho, 2)}).</b> Um resultado com ela provavelmente é esse fator conhecido, não uma descoberta nova.` : "Correlação média, dentro de cada ativo, entre a variável e fatores conhecidos. Acima de 0,7 a variável é basicamente o mesmo fator."}</p>
+        ${tab(["Fator", "Correlação"], red.map(x => `<tr><th scope="row">${esc(x.fator)}${x.propria ? " <small>(a própria variável, sem transformação)</small>" : ""}</th><td>${nf(x.rho, 2)}</td></tr>`))}` : ""}
+      ${v.evento ? `<h4 class="lab-h4">Depois do sinal da regra</h4>
+        <p class="lab-leitura">Nos ${nf(v.evento.n, 0)} sinais da regra (parâmetros padrão), o retorno médio nos ${hd} dias seguintes foi de ${nf(v.evento.apos_sinal_bps, 1)} bps, contra ${nf(v.evento.qualquer_dia_bps, 1)} bps em um dia qualquer: diferença de ${nf(v.evento.diferenca_bps, 1)} bps (t = ${nf(v.evento.t, 1)}), ${esc(v.evento.nota)}.</p>` : ""}`;
   }
   function validacaoHtml(r) {
     const o = r.oos, e = r.estabilidade;
@@ -667,7 +740,7 @@
     mostra();
   }
   const gate = (t, href, cta) => `<div class="chart-card lab-gate"><p>${t}</p><a class="btn btn-primary" href="${href}">${cta}</a>
-    <p class="muted-note">151 indicadores · validação cruzada combinatória purgada · Sharpe deflacionado · dados da Interactive Brokers</p></div>`;
+    <p class="muted-note"> 156 indicadores · validação cruzada combinatória purgada · Sharpe deflacionado · dados da Interactive Brokers</p></div>`;
 
   if (window.S7 && window.S7.pronto) inicia(); else document.addEventListener("s7:auth", inicia, { once: true });
 })();
