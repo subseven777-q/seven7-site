@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-02 19:09",
+  "generated": "2026-12-03 19:14",
   "data_through": "2026-12-01",
   "markets": {
     "BR": {
@@ -8,11 +8,11 @@
       "currency": "R$",
       "years": 10,
       "headline": {
-        "yield_on_cost_pct": 10.21,
+        "yield_on_cost_pct": 10.29,
         "total_return_drip_pct": 118.9,
         "total_return_income_pct": 95.6,
         "div_collected_pct": 45.2,
-        "annual_income_per_100k": 10207.0,
+        "annual_income_per_100k": 10288.0,
         "invested_base": 779000.0
       },
       "benchmarks": [
@@ -29,7 +29,7 @@
         {
           "key": "riskfree",
           "label": "CDI",
-          "ret": 68.0
+          "ret": 68.1
         }
       ],
       "salary_by_year": {
@@ -42,7 +42,7 @@
         "2022": 50424.44,
         "2023": 46576.26,
         "2024": 48525.28,
-        "2025": 72050.68
+        "2025": 72113.66
       },
       "core_count": 20,
       "formula_baskets": {
@@ -135,11 +135,11 @@
         },
         "cons": {
           "n": 5,
-          "total_return_drip_pct": 89.0,
-          "total_return_income_pct": 73.3,
-          "yield_on_cost_pct": 6.3,
-          "current_yield_pct": 4.24,
-          "annual_income_per_100k": 6307.0
+          "total_return_drip_pct": 94.9,
+          "total_return_income_pct": 77.2,
+          "yield_on_cost_pct": 6.8,
+          "current_yield_pct": 4.56,
+          "annual_income_per_100k": 6848.0
         }
       }
     }
