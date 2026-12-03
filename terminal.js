@@ -204,19 +204,23 @@
         <td class="num dn">${nf(s.stop)}</td><td class="num up">${nf(s.tp)}</td></tr>`).join("")}</tbody></table></div>`;
   }
   async function port(host) {
-    if (!API.sb || API.preview) { host.innerHTML = `<div class="term-empty">${tx("Seu portfólio aparece com login de membro.", "Your portfolio shows with a member login.")}</div>`; return; }
-    const [st, po] = await Promise.all([
-      API.sb.from("portfolio_stats").select("data").eq("user_id", API.user.id).maybeSingle(),
-      API.sb.from("portfolio_positions").select("ticker,market,status,entry,current_price,ret_pct,alloc_pct").eq("user_id", API.user.id)]);
-    const d = (st.data && st.data.data) || {}, pos = (po.data || []).filter(p => p.status === "open");
+    if (!API.sb || API.preview || !API.carteira) { host.innerHTML = `<div class="term-empty">${tx("Seu portfólio aparece com login de membro.", "Your portfolio shows with a member login.")}</div>`; return; }
+    // mesmos números da Minha mesa (app.js pfNumeros): valor, retorno sobre o capital aplicado, pesos pelo valor em dinheiro
+    const C = await API.carteira(); if (!C) { host.innerHTML = `<div class="term-empty">—</div>`; return; }
+    const d = C.d || {}, pos = C.positions.filter(p => p.status === "open"), sym = C.cur === "BRL" ? "R$ " : "US$ ";
+    const ccy = p => ({ BRL: "R$ ", USD: "US$ ", EUR: "€ ", GBP: "£ ", GBX: "GBp ", JPY: "¥ " }[p.currency || (p.market === "BR" ? "BRL" : "USD")] || (p.currency + " "));
+    const livre = p => p.strategy === "livre", rf = p => livre(p) && /^rf_/.test(p.asset_class || "");
     host.innerHTML = `<div class="term-scroll"><div class="term-tiles">
-      <div class="term-tile"><div class="tt-l">${tx("Valor", "Value")}</div><div class="tt-v">${nf(d.value)}</div><div class="tt-s">${tx("depósito", "deposit")} ${nf(d.deposit)}</div></div>
-      <div class="term-tile ${cls(d.total_return)}"><div class="tt-l">${tx("Retorno", "Return")}</div><div class="tt-v">${pct(d.total_return)}</div><div class="tt-s">${d.intraday_at ? ago(d.intraday_at) : ""}</div></div>
-      <div class="term-tile"><div class="tt-l">S&amp;P 500 / Ibovespa</div><div class="tt-v">${pct(d.spy_return, 1)} / ${pct(d.bova_return, 1)}</div><div class="tt-s">${tx("mesma janela", "same window")}</div></div>
-      <div class="term-tile"><div class="tt-l">${tx("Posições abertas", "Open positions")}</div><div class="tt-v">${pos.length}</div><div class="tt-s">MaxDD ${pct(d.max_dd != null ? -Math.abs(d.max_dd) : null, 1)}</div></div></div>
-      <table class="term-table"><thead><tr><th>${tx("Ativo", "Asset")}</th><th class="num">${tx("Peso", "Weight")}</th><th class="num">${tx("Entrada", "Entry")}</th><th class="num">${tx("Atual", "Last")}</th><th class="num">P&amp;L</th></tr></thead><tbody>
-      ${pos.sort((a, b) => (b.ret_pct || 0) - (a.ret_pct || 0)).map(p => `<tr><td><a class="term-tk" data-go="${p.ticker} GP">${esc(p.ticker)}</a> <small>${p.market}</small></td>
-        <td class="num">${nf(p.alloc_pct, 1)}%</td><td class="num">${nf(p.entry)}</td><td class="num">${nf(p.current_price)}</td><td class="num ${cls(p.ret_pct)}">${pct(p.ret_pct)}</td></tr>`).join("")}</tbody></table>
+      <div class="term-tile"><div class="tt-l">${tx("Valor", "Value")}</div><div class="tt-v">${C.value == null ? "—" : sym + nf(C.value, 0)}</div><div class="tt-s">${tx("na moeda da carteira", "in portfolio currency")}</div></div>
+      <div class="term-tile ${cls(C.ret)}"><div class="tt-l">${tx("Retorno", "Return")}</div><div class="tt-v">${pct(C.ret)}</div><div class="tt-s">${d.intraday_at ? ago(d.intraday_at) : ""}</div></div>
+      <div class="term-tile"><div class="tt-l">S&amp;P 500 / Ibovespa</div><div class="tt-v">${pct(d.spy_return, 1)} / ${pct(d.bova_return, 1)}</div><div class="tt-s">${tx("você na mesma janela", "you, same window")}: ${pct(d.curve_return != null ? d.curve_return : C.ret, 1)}</div></div>
+      <div class="term-tile"><div class="tt-l">${tx("Posições abertas", "Open positions")}</div><div class="tt-v">${C.n_open}</div><div class="tt-s">MaxDD ${pct(d.max_dd != null ? -Math.abs(d.max_dd) : null, 1)}</div></div></div>
+      <table class="term-table"><thead><tr><th>${tx("Ativo", "Asset")}</th><th class="num">${tx("Peso", "Weight")}</th><th class="num">${tx("Preço médio", "Avg price")}</th><th class="num">${tx("Atual", "Last")}</th><th class="num">P&amp;L</th></tr></thead><tbody>
+      ${pos.sort((a, b) => (C.peso[b.id] || 0) - (C.peso[a.id] || 0)).map(p => `<tr><td><a class="term-tk" data-go="${p.ticker} GP">${esc(p.ticker)}</a> <small>${esc(p.market || "")}</small></td>
+        <td class="num">${C.peso[p.id] == null ? "—" : nf(C.peso[p.id], 1) + "%"}</td>
+        <td class="num">${rf(p) ? ccy(p) + nf(p.invested) : livre(p) ? ccy(p) + nf(p.entry) : nf(p.entry)}</td>
+        <td class="num">${rf(p) ? ccy(p) + nf(p.current_price ?? p.invested) : livre(p) ? ccy(p) + nf(p.current_price ?? p.entry) : nf(p.current_price ?? p.entry)}</td>
+        <td class="num ${cls(p.ret_pct)}">${pct(p.ret_pct)}</td></tr>`).join("")}</tbody></table>
       <div class="term-foot"><a href="members.html#portfolio">${tx("Abrir o portfólio completo", "Open full portfolio")} →</a></div></div>`;
   }
   // ---- análise quant do portfólio (portfolio_analytics.py → portfolio_stats.data.analytics), desenhada pelo quant.js ----

@@ -832,7 +832,9 @@
     "pf.fOkValLater": { en: "Added. The quantity is calculated from the close of {d} within 15 minutes.", pt: "Adicionado. A quantidade é calculada pelo fechamento de {d} em até 15 minutos." },
     "pf.rfHoje": { en: "p.a. today", pt: "a.a. hoje" },
     "pf.rfHojeT": { en: "Follows the index automatically (Central Bank of Brazil, updated daily)", pt: "Acompanha o índice sozinho (Banco Central, atualizado todo dia)" },
-    "pf.fOwn": { en: "I want to enter my own average price and purchase date", pt: "Quero informar meu preço médio e a data da compra" },
+    "pf.fOwn": { en: "I want to enter the price I paid", pt: "Quero informar o preço que paguei" },
+    "pf.fNeedPx": { en: "We couldn't find the price on that date. Tick \"enter the price I paid\" to add to the position you already have.", pt: "Não achamos o preço nessa data. Marque \"informar o preço que paguei\" para somar à posição que você já tem." },
+    "pf.fOkSoma": { en: "Added to your {tk}: now {q} units at an average price of {p}.", pt: "Somado ao seu {tk}: agora {q} unidades a preço médio de {p}." },
     "pf.fLast": { en: "last price", pt: "último preço" },
     "pf.fTotal": { en: "total", pt: "total" },
     "pf.fPxLater": { en: "we'll fetch the price within 15 minutes", pt: "o preço entra em até 15 minutos" },
@@ -2009,7 +2011,7 @@
       });
     } catch (e) { console.error("auth init failed", e); renderAccount(); }
     // ponte mínima para páginas com script próprio (lab.js): cliente, usuário e acesso
-    window.S7 = { pronto: true, sb: () => sb, user: () => USER, isMember, payload: fetchMemberPayload };
+    window.S7 = { pronto: true, sb: () => sb, user: () => USER, isMember, payload: fetchMemberPayload, carteira: pfCarteira };
     document.dispatchEvent(new Event("s7:auth"));
     wireAuthForms();
   }
@@ -2584,13 +2586,13 @@
             <label>${t("pf.fCode")}<input id="ffCode" placeholder="PETR4, HGLG11, AAPL, BTC, USD…" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20"></label>
             <label class="ff-q">${t("pf.fQty")}<input id="ffQty" type="number" inputmode="decimal" min="0" step="any" placeholder="100"></label>
             <label class="ff-v" hidden>${t("pf.fVal")}<input id="ffVal" type="number" inputmode="decimal" min="0" step="any" placeholder="5000"></label>
+            <label class="ff-q">${t("pf.fDateBuy")}<input id="ffDate" type="date" value="${today}" max="${today}"></label>
             <label class="ff-v" hidden>${t("pf.fDateBuy")}<input id="ffDateV" type="date" value="${today}" max="${today}"></label>
           </div>
           <p class="ff-preview" id="ffPrev" aria-live="polite"></p>
           <label class="ff-check ff-q"><input type="checkbox" id="ffOwn"> <span>${t("pf.fOwn")}</span></label>
           <div class="ff-grid" id="ffOwnBox" hidden>
             <label>${t("pf.fPrice")}<input id="ffPrice" type="number" inputmode="decimal" min="0" step="any"></label>
-            <label>${t("pf.fDate")}<input id="ffDate" type="date" value="${today}" max="${today}"></label>
           </div>
         </div>
         <div class="ff-rf" hidden>
@@ -2686,7 +2688,7 @@
         const r = resolveTicker(code.value);
         if (!r) return say("pf.fNotCode");
         if (modo === "valor") {
-          const val = parseFloat($("#ffVal").value), dia = $("#ffDateV").value || today;
+          const val = parseFloat($("#ffVal").value), dia = ($("#ffDateV").value || today) > today ? today : ($("#ffDateV").value || today);
           if (!(val > 0)) return say("pf.fBadVal");
           const px = await precoAgora(r), pdia = dia === today ? px : await precoNaData(r, dia);
           date = dia;
@@ -2699,23 +2701,53 @@
         if (modo !== "valor" && !(qty > 0)) return say("pf.fBadQty");
         const own = modo !== "valor" && $("#ffOwn").checked, mine = parseFloat($("#ffPrice").value), px = modo !== "valor" ? await precoAgora(r) : null;
         if (own && !(mine > 0)) return say("pf.fBadPx");
-        const entrada = own ? mine : px;                         // sem preço agora: o pipeline grava o de mercado em até 15 min
+        if (modo !== "valor") date = $("#ffDate").value || today;
+        if (date > today) date = today;                        // data no futuro digitada à mão: vale hoje
+        // preço da compra = o informado, ou o fechamento do dia da compra (hoje: o preço atual); sem preço, o pipeline grava em até 15 min
+        const entrada = own ? mine : modo === "valor" ? null : date === today ? px : await precoNaData(r, date);
         if (modo !== "valor") {
-        if (own) date = $("#ffDate").value || today;
         row = { ticker: r.ticker, market: r.market, currency: r.currency, price_symbol: r.price_symbol, tv_symbol: r.tv_symbol, asset_class: r.asset_class,
                 quantity: qty, entry: entrada || null, current_price: px || entrada || null };
         }
       }
       Object.assign(row, { strategy: "livre", status: "open", entry_type: "market", alloc_pct: 0, added_at: date, ret_pct: 0 });
       const btn = $("#ffSave"); btn.disabled = true;
-      const { error } = await sb.from("portfolio_positions").insert(row);
+      // mesmo ativo já na carteira: soma na posição (quantidade total e preço médio), em vez de criar outra linha
+      const soma = kind === "rf" ? null : await somaNaPosicao(row, date);
+      if (soma && soma.erro) { btn.disabled = false; VAL_MSG = null; return say(soma.erro); }
+      const { error } = soma ? { error: soma.error } : await sb.from("portfolio_positions").insert(row);
       btn.disabled = false;
+      if (!error && soma) VAL_MSG = { k: "pf.fOkSoma", v: { tk: row.ticker, q: Number(soma.q).toLocaleString(locale(), { maximumFractionDigits: 6 }), p: (SIMB[row.currency] || row.currency + " ") + " " + Number(soma.e).toLocaleString(locale(), { maximumFractionDigits: 4 }) } };
       if (error) return say(/column|asset_class|strategy|check constraint/i.test(error.message || "") ? "pf.fMig" : "sig.addErr");
       try { sessionStorage.setItem("s7-ff", "null"); } catch (e) { /* navegador sem storage */ }     // salvo: descarta o rascunho
       track("pos_add", { tipo: row.asset_class, ccy: row.currency, preco: row.entry ? (kind === "rf" ? "rf" : $("#ffOwn").checked ? "meu" : "mercado") : "depois" });
       if (VAL_MSG) { const m = VAL_MSG; VAL_MSG = null; msg.textContent = interp(t(m.k), m.v); msg.className = "add-msg ok"; } else say("pf.fOk", true);
       renderPortfolio();
     };
+  }
+  // compra de um ativo que já está na carteira: uma posição só, com quantidade somada e preço médio ponderado.
+  // A data de entrada fica a da 1ª compra; o histórico (portfolio_moves) guarda o aumento no dia da compra, para a curva
+  // do passado não contar o dinheiro novo como ganho. Devolve null quando não há posição para somar (insere uma nova).
+  const moedaDe = x => x.currency || (x.market === "BR" ? "BRL" : "USD");
+  async function somaNaPosicao(row, date) {
+    const { data, error } = await sb.from("portfolio_positions").select("*").eq("user_id", USER.id).eq("strategy", "livre").eq("status", "open");
+    if (error || !data) return null;
+    const k = chaveAtivo(row), ex = data.find(x => !ehRF(x) && chaveAtivo(x) === k && moedaDe(x) === moedaDe(row));
+    if (!ex) return null;
+    const q0 = Number(ex.quantity) || 0, e0 = Number(ex.entry) || 0, qn = Number(row.quantity) || 0, en = Number(row.entry) || 0;
+    if (!(q0 > 0 && e0 > 0)) return null;                 // posição antiga sem preço ainda: entra separada e o pipeline completa
+    if (!(qn > 0 && en > 0)) return { erro: "pf.fNeedPx" };
+    const q1 = r6(q0 + qn), e1 = r6((q0 * e0 + qn * en) / q1), px = Number(row.current_price || ex.current_price) || e1;
+    const d0 = String(ex.added_at || date).slice(0, 10), antes = date < d0;
+    const patch = { quantity: q1, entry: e1, current_price: px, ret_pct: r2((px / e1 - 1) * 100), added_at: antes ? date : d0 };
+    if (ex.invested != null || row.invested != null) patch.invested = r2((Number(ex.invested) || q0 * e0) + (Number(row.invested) || qn * en));
+    const { error: e2 } = await sb.from("portfolio_positions").update(patch).eq("id", ex.id);
+    if (e2) return { error: e2 };
+    // compra anterior à 1ª registrada: até a data antiga só existia o lote novo; senão, a posição cresce no dia da compra
+    const mv = antes ? { dia: d0, fator: r6(q1 / qn), v_antes: r2(qn * px), v_depois: r2(q1 * px) }
+                     : { dia: date, fator: r6(q1 / q0), v_antes: r2(q0 * px), v_depois: r2(q1 * px) };
+    try { await sb.from("portfolio_moves").insert({ position_id: ex.id, chave: String(k).slice(0, 60), origem: "compra", ...mv }); } catch (e) { /* histórico nunca bloqueia */ }
+    return { q: q1, e: e1 };
   }
   let PF_FORM_OPEN = false;
   const PF_N = () => (innerWidth < 768 ? 4 : 8);   // no celular cada posição é um cartão alto
@@ -2805,6 +2837,34 @@
     if (temLivre) { value = V + fech; const K = C - R; total_return = K > 0 ? res / K * 100 : null; }   // K = capital aplicado
     else { value = dep + res; total_return = dep > 0 ? res / dep * 100 : null; }                      // só estratégias: sobre o depósito
     return { value, total_return, resultado: res, win_rate: closed ? won / closed * 100 : null, n_open: open };
+  }
+
+  // números do topo (Minha mesa E Terminal PORT): uma função só, para as duas telas nunca divergirem
+  async function pfNumeros(positions, deposit, cur, d) {
+    positions.forEach(p => {
+      if (!p.strategy) p.strategy = "po3";
+      if (p.status === "pending" && p.stop == null && p.tp == null) p.status = "open";   // buy-and-hold: ativa na hora
+    });
+    const A = d && d.analytics, base = (A && A.base) || cur, fx = await cambioHoje();
+    const cs = pfContabil(positions, deposit, base, fx, A), k = base !== cur && fx ? (cur === "BRL" ? fx : 1 / fx) : 1;
+    const frozen = positions.length === 0 && d && d.value != null;          // posições zeradas: métricas do motor mantidas
+    const peso = {}, abertas = positions.filter(p => p.status === "open");
+    const vb = abertas.map(p => vcNativo(p, deposit).V * fatorBase(p, positions, deposit, base, fx, A)), tot = vb.reduce((a, b) => a + b, 0);
+    abertas.forEach((p, i) => { peso[p.id] = tot > 0 ? vb[i] / tot * 100 : null; });
+    return { cs, frozen, base, fx, peso,
+      value: frozen ? d.value : cs.value * k, ret: frozen ? d.total_return : positions.length ? cs.total_return : null,
+      win: frozen ? d.win_rate : cs.win_rate, n_open: cs.n_open };
+  }
+  async function pfCarteira() {                       // lê tudo da pessoa logada e devolve os mesmos números da Minha mesa
+    if (!sb || !USER || USER.id === "preview") return null;
+    const [pr, po, st] = await Promise.all([
+      sb.from("profiles").select("portfolio_deposit,portfolio_currency").eq("id", USER.id).maybeSingle(),
+      sb.from("portfolio_positions").select("*").eq("user_id", USER.id).order("added_at", { ascending: false }),
+      sb.from("portfolio_stats").select("data").eq("user_id", USER.id).maybeSingle(),
+    ]);
+    const deposit = (pr.data && pr.data.portfolio_deposit) || 10000, cur = (pr.data && pr.data.portfolio_currency) || "USD";
+    const positions = po.data || [], d = (st.data && st.data.data) || null;
+    return { deposit, cur, positions, d, ...(await pfNumeros(positions, deposit, cur, d)) };
   }
 
   // ---- MOTOR DE AJUSTE (HRP e proteção): leva cada ativo ao valor-alvo, ao preço de hoje.
@@ -3210,10 +3270,7 @@
     const viewPos = PF_STRAT === "all" ? positions : positions.filter(p => p.strategy === PF_STRAT);
     const eng = PF_STRAT === "all" ? d : (d && d.by_strategy && d.by_strategy[PF_STRAT]) || null;
     await new Promise(res => loadBetas(res));
-    const baseA = (d && d.analytics && d.analytics.base) || cur, fxHoje = await cambioHoje();
-    const cs = pfContabil(viewPos, deposit, baseA, fxHoje, d && d.analytics);
-    if (baseA !== cur && fxHoje) { const k = cur === "BRL" ? fxHoje : 1 / fxHoje; cs.value *= k; }     // exibe na moeda escolhida
-    const you = viewPos.length ? cs.total_return : null;
+    const N = await pfNumeros(viewPos, deposit, cur, d), cs = N.cs, baseA = N.base, fxHoje = N.fx;   // mesma conta do Terminal
     const spy = eng ? eng.spy_return : null, bova = eng ? eng.bova_return : null;
     const curve = eng && eng.curve;
     // beta do portfólio (ponderado por alocação) da visão atual, betas 5a por ativo
@@ -3224,9 +3281,7 @@
     const pfBeta = bA > 0 ? bW / bA : null;
     // posições zeradas, mas métricas do motor mantidas ("Zerar posições" preserva o histórico)
     const frozen = positions.length === 0 && d && d.value != null;
-    const dispVal = frozen ? d.value : cs.value;
-    const dispRet = frozen ? d.total_return : you;
-    const dispWin = frozen ? d.win_rate : cs.win_rate;
+    const dispVal = N.value, dispRet = N.ret, dispWin = N.win;
 
     // barra: depósito em destaque; ações destrutivas escondidas em "Mais opções" (não competem com Salvar)
     const danger = (positions.length || frozen) ? `<details class="pf-more">
@@ -4368,7 +4423,7 @@
     if (verifVencida()) { gate.innerHTML = verifGateHtml(); wireVerifGate(); root.hidden = true; return; }
     gate.innerHTML = ""; root.hidden = false;
     // terminal.js pode ainda não ter carregado: deixa a API pendente e ele dá o boot quando chegar
-    const api = { sb, user: USER, plan: (PROFILE && PROFILE.plan) || "", member: isMember(), lang: LANG, preview: PREVIEW, payload: fetchMemberPayload };
+    const api = { sb, user: USER, plan: (PROFILE && PROFILE.plan) || "", member: isMember(), lang: LANG, preview: PREVIEW, payload: fetchMemberPayload, carteira: pfCarteira };
     if (window.S7Terminal) window.S7Terminal.boot(api); else window.__S7_TERM_API = api;
   }
   const CARD_HG = {};
