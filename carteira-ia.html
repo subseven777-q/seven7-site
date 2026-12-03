@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="laudo">
+<head>
+<meta charset="utf-8">
+<!-- sec -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://esm.sh https://s3.tradingview.com https://cdn.plot.ly https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://ehqxuveyprrmjfcqmkhs.supabase.co wss://ehqxuveyprrmjfcqmkhs.supabase.co https://esm.sh https://challenges.cloudflare.com; frame-src https://*.tradingview.com https://*.tradingview-widget.com https://www.youtube-nocookie.com https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<!-- /sec -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carteiras de IA — Seven7</title>
+<!-- seo -->
+<meta name="description" content="Duas carteiras geridas por um modelo de linguagem, uma nos EUA e outra na B3, registradas ao vivo desde o primeiro dia e comparadas com o índice e o CDI.">
+<link rel="canonical" href="https://seven7invest.com/carteira-ia.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Seven7">
+<meta property="og:title" content="Carteiras de IA — Seven7">
+<meta property="og:description" content="Duas carteiras geridas por um modelo de linguagem, uma nos EUA e outra na B3, registradas ao vivo desde o primeiro dia e comparadas com o índice e o CDI.">
+<meta property="og:url" content="https://seven7invest.com/carteira-ia.html">
+<meta property="og:image" content="https://seven7invest.com/og.png">
+<meta property="og:locale" content="pt_BR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#070b14">
+<!-- /seo -->
+<!-- pwa -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Seven7">
+<!-- /pwa -->
+<link rel="stylesheet" href="styles.css?v=112">
+</head>
+<body data-page="ia">
+<div id="nav-root"></div>
+
+<div class="page-hero ia-hero">
+  <div class="kicker">Carteiras de IA</div>
+  <h1>Um modelo de linguagem gere duas carteiras. Tudo fica registrado.</h1>
+  <p class="sub">Três vezes por pregão, o Claude lê a carteira, pesquisa notícias e resultados e decide sozinho: mantém, vende ou compra, dentro de limites fixos no código. Uma carteira opera ações dos EUA, a outra ações da B3. Não existe backtest: o histórico começa no primeiro dia e é mostrado inteiro, com acertos e erros.</p>
+</div>
+
+<section class="section ia-sec">
+  <div id="iaLivros" class="ia-livros" aria-live="polite"><p class="muted-note">Carregando as carteiras…</p></div>
+</section>
+
+<section class="section section-alt">
+  <div id="iaMembros"></div>
+</section>
+
+<section class="section" id="iaMetodo">
+  <div class="section-head">
+    <h2>A hipótese e como ela será julgada</h2>
+    <p class="sub">Somos quant: a ideia vem com o critério que a derruba, escrito antes do resultado.</p>
+  </div>
+  <div class="ia-metodo">
+    <div><h3 class="lab-h3">Hipótese econômica</h3><p>Preços demoram a absorver informação pública complexa: resultados trimestrais, revisões de guidance, fatos relevantes. Um modelo de linguagem lê e resume essa informação mais rápido e com mais constância que a maioria dos investidores, e segue uma política sem cansaço nem apego à posição. Do outro lado estão os investidores que reagem devagar a essas notícias.</p></div>
+    <div><h3 class="lab-h3">O que refuta a ideia</h3><p>Depois de 120 pregões, alfa anual não positivo contra o índice (S&amp;P 500 nos EUA; Ibovespa na B3, que também é comparada ao CDI), ou queda máxima acima de 15%. Alfa e beta só aparecem a partir de 60 pregões, porque antes disso o número é ruído. Retorno alto com beta alto é mercado, não habilidade.</p></div>
+    <div><h3 class="lab-h3">Por que não há backtest</h3><p>O modelo foi treinado com textos do passado e sabe o que aconteceu com cada empresa. Qualquer simulação histórica olharia para o futuro. A única avaliação honesta é ao vivo, com cada decisão gravada no momento em que foi tomada.</p></div>
+    <div><h3 class="lab-h3">Regras fixas no código</h3><p>Só compra (nunca vende a descoberto), no máximo 12% do patrimônio por ação, caixa mínimo de 5% e tamanho pela convicção: 12% × 0,40, 0,70 ou 1,00. O modelo não consegue furar esses limites: a ordem é recusada antes de existir. Mudanças nas regras só por decisão humana, registradas aqui.</p></div>
+    <div><h3 class="lab-h3">Dinheiro</h3><p>Nenhum dinheiro real. A carteira dos EUA roda numa conta paper da Interactive Brokers; a da B3 é virtual, executada no último preço com custo de 0,05% por lado, e o caixa rende CDI. Os preços da curva vêm do Yahoo Finance.</p></div>
+    <div><h3 class="lab-h3">Origem</h3><p>Adaptação do robô apresentado por Roman Paolucci (Quant Guild) na aula "How to Build an AI Stock Trading Bot with Interactive Brokers", com o Claude Opus no lugar do modelo original e a busca na web no lugar do feed de notícias.</p></div>
+  </div>
+  <p class="muted-note">Conteúdo educacional. Não é recomendação de investimento. Resultado passado não garante resultado futuro.</p>
+</section>
+
+<div id="footer-root"></div>
+<script src="app.js?v=114"></script>
+<script src="ia.js?v=1"></script>
+</body>
+</html>
