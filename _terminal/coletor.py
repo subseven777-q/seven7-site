@@ -112,8 +112,17 @@ def noticias():
 
 
 def sgs(cod):
-    j = json.loads(get(f"https://api.bcb.gov.br/dados/serie/bcdata.sgs.{cod}/dados/ultimos/1?formato=json"))
-    return {"valor": float(j[-1]["valor"]), "data": j[-1]["data"]}
+    """último valor de uma série do SGS. O endereço /ultimos/1 às vezes responde 304 sem corpo (cache do BCB):
+    nesse caso pede a série por data (últimos 120 dias), que vem sempre completa."""
+    base = f"https://api.bcb.gov.br/dados/serie/bcdata.sgs.{cod}/dados"
+    try:
+        j = json.loads(get(f"{base}/ultimos/1?formato=json", tentativas=1))
+    except Exception:
+        j = None
+    if not j:
+        ini = (datetime.now() - timedelta(days=120)).strftime("%d/%m/%Y")
+        j = json.loads(get(f"{base}?formato=json&dataInicial={ini}"))
+    return {"valor": float(str(j[-1]["valor"]).replace(",", ".")), "data": j[-1]["data"]}
 
 
 def focus(indicador):
