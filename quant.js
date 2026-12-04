@@ -130,6 +130,7 @@
         <div><div class="q-divv">${money2(D.mensal)}</div><div class="q-divl">${tx("por mês, em média", "per month, on average")}</div></div>
         <div><div class="q-divv">${pc(D.yield, 1)}</div><div class="q-divl">${tx("do valor da carteira (dividend yield)", "of portfolio value (dividend yield)")}</div></div>
       </div>
+      ${D.recebido > 0 ? `<p class="q-divtxt">${tx(`Desde que você comprou, já recebeu <b>${money2(D.recebido)}</b> em dividendos, JCP e rendimentos. Esse dinheiro já está somado no valor e no resultado da carteira.`, `Since you bought, you've received <b>${money2(D.recebido)}</b> in dividends and income. It's already included in your portfolio value and result.`)}</p>` : ""}
       <p class="q-divtxt">${tx(`Com a quantidade que você tem hoje, sua carteira teria recebido cerca de <b>${money2(D.anual)}</b> em dividendos e rendimentos nos últimos 12 meses — <b>${D.n}</b> ativo(s) pagaram.`, `With what you hold today, your portfolio would have received about <b>${money2(D.anual)}</b> in dividends over the last 12 months — <b>${D.n}</b> asset(s) paid.`)}</p>
       <div class="q-divbars" role="img" aria-label="${tx("Proventos por mês nos últimos 12 meses", "Income per month over the last 12 months")}">${barras}</div>
       <div class="q-tablewrap"><table class="q-table"><thead><tr><th>${tx("Ativo", "Asset")}</th><th class="num">${tx("Rende ao ano", "Yield")}</th><th class="num">${tx("Você recebe/ano", "You get/yr")}</th><th class="num">${tx("Pagamentos", "Payments")}</th><th class="num">${tx("Último", "Last")}</th></tr></thead><tbody>${linhas}</tbody></table></div>
@@ -142,7 +143,7 @@
     const it = [[tx("Volatilidade anual", "Annual volatility"), pc(m.vol), `${esc(m.bench)} ${pc(m.vol_bench)}`], [tx("Retorno anual (2a)", "Annual return (2y)"), sp(m.ret_ann), tx("com os pesos de hoje", "at today's weights")],
       [tx("Pior queda (2a)", "Max drawdown (2y)"), pc(m.max_dd), tx(`atual ${pc(m.dd_atual)}`, `now ${pc(m.dd_atual)}`)], ["VaR 95% (1 dia)", pc(m.var95, 2), tx("perda em 1 de cada 20 dias", "loss on 1 in 20 days")],
       ["ES 97,5% (1 dia)", pc(m.es975, 2), tx("média dos piores 2,5% dos dias", "avg of worst 2.5% days")], ["Beta", nf(m.beta, 2), tx(`vs ${m.bench}`, `vs ${m.bench}`)],
-      [tx("Fontes de risco independentes", "Independent bets"), nf(m.enb), "(Σ wᵢσᵢ / σₚ)²"], [tx("Correlação média", "Avg correlation"), nf(m.corr_media, 2), tx("entre os ativos", "between assets")]];
+      [tx("Fontes de risco independentes", "Independent bets"), nf(m.enb), tx("(Σ wᵢσᵢ / σₚ)², no máximo o nº de ativos", "(Σ wᵢσᵢ / σₚ)², at most the number of assets")], [tx("Correlação média", "Avg correlation"), nf(m.corr_media, 2), tx("entre os ativos", "between assets")]];
     host.innerHTML = `<div class="q-metrics">${it.map(([l, v, s]) => `<div class="q-m"><div class="q-ml">${l}</div><div class="q-mv">${v}</div><div class="q-ms">${s}</div></div>`).join("")}</div>`;
   }
 

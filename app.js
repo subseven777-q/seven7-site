@@ -850,7 +850,10 @@
     "pf.showLess": { en: "Show fewer", pt: "Mostrar menos" },
     "pf.freeNote": { en: "Positions outside Seven7 strategies: no signal from us — they enter your risk analysis (volatility, drawdown, frontier, HRP). Prices update daily; fixed income accrues by its index/rate.", pt: "Posições fora das estratégias Seven7: não damos sinal — elas entram na sua análise de risco (volatilidade, drawdown, fronteira, HRP). Preços atualizam diariamente; renda fixa rende pelo indexador/taxa." },
     "pf.fType": { en: "Type", pt: "Tipo" },
-    "pf.fCode": { en: "Ticker", pt: "Código" },
+    "pf.fCode": { en: "Ticker or name", pt: "Código ou nome" },
+    "pf.fCodePh": { en: "PETR4, Apple, Bitcoin, Banco do Brasil…", pt: "PETR4, Banco do Brasil, Apple, bitcoin, dólar…" },
+    "pf.fSug": { en: "Did you mean:", pt: "Você quis dizer:" },
+    "pf.fIsRf": { en: "\"{n}\" is fixed income: fill in the amount and the rate below.", pt: "\"{n}\" é renda fixa: preencha abaixo quanto investiu e a taxa." },
     "pf.fQty": { en: "Quantity", pt: "Quantidade" },
     "pf.fPrice": { en: "Average price", pt: "Preço médio" },
     "pf.fDate": { en: "Date", pt: "Data" },
@@ -2504,16 +2507,31 @@
   const CLS_NOME = { acao_br: ["Ação Brasil", "Brazilian stock"], fii: ["Fundo imobiliário (FII)", "Real estate fund (FII)"], etf_br: ["ETF Brasil", "Brazilian ETF"],
     acao_us: ["Ação EUA", "US stock"], etf_us: ["ETF EUA", "US ETF"], cripto: ["Cripto", "Crypto"], outro: ["Ação no exterior", "Foreign stock"],
     moeda: ["Moeda estrangeira (preço em reais)", "Foreign currency (priced in BRL)"] };
-  let PF_CAT = null;
-  const pfCatalogo = () => PF_CAT ? Promise.resolve(PF_CAT)
-    : fetch("data/quant_catalog.json").then(r => r.json()).then(c => (PF_CAT = c)).catch(() => (PF_CAT = []));
+  let PF_CAT = null, PF_NOMES = null;
+  // nomes dos ativos ("Banco do Brasil" -> BBAS3): nomes.js + data/nomes_ativos.json, carregados junto com o catálogo
+  const pfNomes = () => PF_NOMES || (PF_NOMES = new Promise(res => {
+    if (window.S7Nomes) return window.S7Nomes.carrega().then(res);
+    const sc = document.createElement("script"); sc.src = "nomes.js?v=1";
+    sc.onload = () => window.S7Nomes.carrega().then(res); sc.onerror = () => res(null);
+    document.head.appendChild(sc);
+  }));
+  const pfCatalogo = () => Promise.all([pfNomes(), PF_CAT ? PF_CAT
+    : fetch("data/quant_catalog.json").then(r => r.json()).then(c => (PF_CAT = c)).catch(() => (PF_CAT = []))]).then(() => PF_CAT);
   // dólar/euro comprado no Brasil: quantidade = unidades da moeda; "preço" = cotação em reais (o pipeline usa a PTAX)
   const MOEDAS_BR = { USD: ["BRL=X", "FX_IDC:USDBRL"], DOLAR: "USD", DOLARES: "USD", "US$": "USD", USDBRL: "USD", DOLLAR: "USD",
                       EUR: ["EURBRL=X", "FX_IDC:EURBRL"], EURO: "EUR", EUROS: "EUR", EURBRL: "EUR" };
   // código digitado -> o que é. Ex.: PETR4, HGLG11, AAPL, BTC, SAP.DE, 7203.T, USD (dólar), EUR (euro)
-  function resolveTicker(raw) {
+  function resolveTicker(raw, _nome) {
     let u = String(raw || "").trim().toUpperCase().replace(/\s+/g, "");
     const semAcento = u.normalize("NFD").replace(/[̀-ͯ]/g, "");
+    // 1º o código exato do catálogo; depois o NOME como a pessoa escreve ("Banco do Brasil", "itaú", "tesouro selic", ELET3)
+    const cat0 = PF_CAT || [], u0 = u.replace(/\.SA$/, "");
+    if (!_nome && !cat0.some(c => c.s === u0 || c.s === u0 + "-USD") && window.S7Nomes) {
+      const nm = window.S7Nomes.acha(raw);
+      if (nm && nm.s.startsWith("RF:")) return { rf: nm.s.slice(3), nomeAtivo: nm.n };
+      if (nm && nm.s === "FX:USD") return resolveTicker("USD", true);
+      if (nm && nm.cod !== u0) { const r = resolveTicker(nm.cod, true); if (r) { r.nomeAtivo = nm.n; r.via = "nome"; } return r; }
+    }
     if (MOEDAS_BR[semAcento]) {
       const cod = typeof MOEDAS_BR[semAcento] === "string" ? MOEDAS_BR[semAcento] : semAcento, m = MOEDAS_BR[cod];
       return { ticker: cod, market: "FX", currency: "BRL", price_symbol: m[0], tv_symbol: m[1], asset_class: "moeda", quote: null, chave: cod === "USD" ? "USD" : m[0] };
@@ -2602,7 +2620,7 @@
             <button type="button" data-m="valor" role="tab" aria-selected="false">${t("pf.fModoVal")}</button>
           </div>
           <div class="ff-grid ff-main">
-            <label>${t("pf.fCode")}<input id="ffCode" placeholder="PETR4, HGLG11, AAPL, BTC, USD…" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20"></label>
+            <label>${t("pf.fCode")}<input id="ffCode" placeholder="${t("pf.fCodePh")}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40"></label>
             <label class="ff-q">${t("pf.fQty")}<input id="ffQty" type="number" inputmode="decimal" min="0" step="any" placeholder="100"></label>
             <label class="ff-v" hidden>${t("pf.fVal")}<input id="ffVal" type="number" inputmode="decimal" min="0" step="any" placeholder="5000"></label>
             <label class="ff-q">${t("pf.fDateBuy")}<input id="ffDate" type="date" value="${today}" max="${today}"></label>
@@ -2655,16 +2673,30 @@
       await Promise.all([pfCatalogo(), loadIntraday()]);
       const raw = code.value.trim(), r = resolveTicker(raw), el = $("#ffPrev");
       if (!raw) { el.textContent = ""; el.className = "ff-preview"; return; }
-      if (!r) { el.textContent = t("pf.fNotCode"); el.className = "ff-preview err"; return; }
+      const sug = window.S7Nomes ? window.S7Nomes.sugere(raw, 5) : [];
+      const chips = lst => lst.length ? `<span class="ff-sug">${t("pf.fSug")} ${lst.map(x => `<button type="button" class="chip" data-cod="${esc(x.cod)}">${esc(x.cod)}${x.n && x.n !== x.cod ? ` · ${esc(x.n)}` : ""}</button>`).join(" ")}</span>` : "";
+      const ligaChips = () => $$(".ff-sug .chip", el).forEach(b => b.onclick = () => { code.value = b.dataset.cod; guarda(); prev(); });
+      if (r && r.rf) {                                       // "tesouro selic", "CDB", "LCI": é renda fixa, vai para a outra aba
+        $('.ff-kind button[data-k="rf"]').click();
+        ty.value = r.rf === "UST" ? "rf_us" : "rf_br"; syncRf(); $("#ffIdx").value = r.rf;
+        if (!$("#ffName").value) $("#ffName").value = raw;
+        const m = $("#ffMsg"); m.textContent = interp(t("pf.fIsRf"), { n: r.nomeAtivo || raw }); m.className = "add-msg ok";
+        code.value = ""; el.textContent = ""; guarda(); return;
+      }
+      if (!r) { el.innerHTML = esc(t("pf.fNotCode")) + (sug.length ? "<br>" + chips(sug) : ""); el.className = "ff-preview err"; ligaChips(); return; }
       const en = LANG === "en" ? 1 : 0, nome = (CLS_NOME[r.cls || r.asset_class] || CLS_NOME.outro)[en] + (r.pais ? " · " + r.pais[en] : "");
       const px = await precoAgora(r), q = parseFloat($("#ffQty").value);
       if (code.value.trim() !== raw) return;                     // o usuário continuou digitando
       const fmt = v => (SIMB[r.currency] || r.currency + " ") + " " + Number(v).toLocaleString(locale(), v < 1 ? { maximumFractionDigits: 6 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       el.className = "ff-preview ok";
       const val = parseFloat(($("#ffVal") || {}).value), dv = ($("#ffDateV") || {}).value || "";
-      el.innerHTML = `<b>${esc(r.ticker)}</b> · ${esc(nome)} · ` + (px ? `${t("pf.fLast")} <b>${fmt(px)}</b>` : esc(t("pf.fPxLater")))
+      const outros = sug.filter(x => x.cod !== r.ticker && !x.s.startsWith("RF:") && x.s !== "FX:USD").slice(0, 3);
+      const apelido = r.nomeAtivo || (window.S7Nomes ? window.S7Nomes.nome(r.ticker) : "");
+      el.innerHTML = `<b>${esc(r.ticker)}</b>${apelido && apelido !== r.ticker ? " · " + esc(apelido) : ""} · ${esc(nome)} · ` + (px ? `${t("pf.fLast")} <b>${fmt(px)}</b>` : esc(t("pf.fPxLater")))
         + (modo === "qtd" && px && q > 0 ? ` · ${t("pf.fTotal")} <b>${fmt(px * q)}</b>` : "")
-        + (modo === "valor" && val > 0 ? ` · ${interp(t("pf.fValPrev"), { d: dv ? dv.split("-").reverse().join("/") : "" })}` : "");
+        + (modo === "valor" && val > 0 ? ` · ${interp(t("pf.fValPrev"), { d: dv ? dv.split("-").reverse().join("/") : "" })}` : "")
+        + (r.via === "nome" && outros.length ? "<br>" + chips(outros) : "");
+      ligaChips();
       if (px && !$("#ffOwn").checked) $("#ffPrice").value = px;
     };
     // rascunho: se a página for redesenhada ou recarregada (o iPhone descarta abas em segundo plano), o que foi digitado volta
@@ -2706,6 +2738,7 @@
         await Promise.all([pfCatalogo(), loadIntraday()]);
         const r = resolveTicker(code.value);
         if (!r) return say("pf.fNotCode");
+        if (r.rf) { await prev(); return; }
         if (modo === "valor") {
           const val = parseFloat($("#ffVal").value), dia = ($("#ffDateV").value || today) > today ? today : ($("#ffDateV").value || today);
           if (!(val > 0)) return say("pf.fBadVal");
@@ -2739,6 +2772,10 @@
       if (!error && soma) VAL_MSG = { k: "pf.fOkSoma", v: { tk: row.ticker, q: Number(soma.q).toLocaleString(locale(), { maximumFractionDigits: 6 }), p: (SIMB[row.currency] || row.currency + " ") + " " + Number(soma.e).toLocaleString(locale(), { maximumFractionDigits: 4 }) } };
       if (error) return say(/column|asset_class|strategy|check constraint/i.test(error.message || "") ? "pf.fMig" : "sig.addErr");
       try { sessionStorage.setItem("s7-ff", "null"); } catch (e) { /* navegador sem storage */ }     // salvo: descarta o rascunho
+      {                                                   // dinheiro novo na carteira: as posições do sinal mantêm o valor em dinheiro
+        const vNovo = kind === "rf" ? Number(row.invested) || 0 : (Number(row.quantity) || 0) * (Number(row.current_price) || 0);
+        if (vNovo > 0) await rebaseSinais(vNovo, row.currency || (row.market === "BR" ? "BRL" : "USD"), !soma);
+      }
       track("pos_add", { tipo: row.asset_class, ccy: row.currency, preco: row.entry ? (kind === "rf" ? "rf" : $("#ffOwn").checked ? "meu" : "mercado") : "depois" });
       if (VAL_MSG) { const m = VAL_MSG; VAL_MSG = null; msg.textContent = interp(t(m.k), m.v); msg.className = "add-msg ok"; } else say("pf.fOk", true);
       renderPortfolio();
@@ -2841,9 +2878,35 @@
       if (fator != null) {                                  // venda parcial: a posição encolhe nesse dia (curva do passado)
         try { await sb.from("portfolio_moves").insert({ position_id: p.id, chave: String(chaveAtivo(p)).slice(0, 60), origem: "venda", dia, fator: r6(fator) }); } catch (e) { /* histórico nunca bloqueia */ }
       }
+      // o dinheiro da venda saiu da carteira: as posições do sinal mantêm o valor em dinheiro
+      if (rf) { const a = parseFloat($r("#psV").value); await rebaseSinais(-Math.min(a, cp), moedaDe(p), false); }
+      else await rebaseSinais(-parseFloat($r("#psQ").value) * cp, moedaDe(p), false);
       track("pos_sell", { tipo: p.asset_class, total: patch.status === "closed" ? 1 : 0 });
       renderPortfolio();
     };
+  }
+  // compra/venda de posição LIVRE muda a base (valor automático = soma das livres) e as posições do sinal são % dessa base:
+  // sem reescalar, o cálculo oficial (15 min depois) as encolheria ou aumentaria sem o mercado ter mexido. Mantém o valor em
+  // dinheiro delas (como no ajuste do HRP) e grava a base nova. dNat: quanto as livres mudaram, na moeda da posição.
+  async function rebaseSinais(dNat, moeda, novaLinha) {
+    if (!sb || !USER || USER.id === "preview" || !(Math.abs(dNat) > 0.005)) return;
+    try {
+      const [po, pr, fx] = await Promise.all([
+        sb.from("portfolio_positions").select("id,strategy,status,alloc_pct").eq("user_id", USER.id),
+        sb.from("profiles").select("portfolio_deposit,portfolio_currency").eq("id", USER.id).maybeSingle(), cambioHoje()]);
+      if (po.error || !po.data || pr.error || !pr.data) return;
+      const livres = po.data.filter(x => ehLivre(x) && x.status === "open").length;
+      if (livres < (novaLinha ? 2 : 1)) return;            // base ainda não era (ou deixou de ser) a soma das livres: o pipeline decide
+      const dep = Number(pr.data.portfolio_deposit) || 0, f = fxPara(moeda, pr.data.portfolio_currency || "USD", fx);
+      if (!(dep > 0) || !f) return;
+      const dep1 = dep + dNat * f;
+      if (!(dep1 > 1)) return;
+      const sinais = po.data.filter(x => !ehLivre(x) && Number(x.alloc_pct) > 0);
+      await Promise.all([
+        ...sinais.map(x => sb.from("portfolio_positions").update({ alloc_pct: r6(Math.min(100, Number(x.alloc_pct) * dep / dep1)) }).eq("id", x.id)),
+        sb.from("profiles").update({ portfolio_deposit: r2(dep1) }).eq("id", USER.id)]);
+      if (PROFILE) PROFILE.portfolio_deposit = r2(dep1);
+    } catch (e) { /* nunca bloqueia a compra/venda; o pipeline corrige em até 15 min */ }
   }
   let PF_FORM_OPEN = false;
   const PF_N = () => (innerWidth < 768 ? 4 : 8);   // no celular cada posição é um cartão alto
@@ -2919,9 +2982,13 @@
   // números do topo da Minha mesa (valor, resultado, acertos) — mesma conta para todas as visões
   function pfContabil(pos, dep, base, fx, A) {
     const temLivre = pos.some(x => ehLivre(x) && (x.status === "open" || (Number(x.withdrawn) || 0) > 0));
-    let V = 0, C = 0, R = 0, P = 0, fech = 0, won = 0, lost = 0, open = 0;
+    let V = 0, C = 0, R = 0, P = 0, fech = 0, won = 0, lost = 0, open = 0, D = 0, Dab = 0;
     pos.forEach(x => {
       const f = fatorBase(x, pos, dep, base, fx, A);
+      // DIVIDENDOS/JCP/rendimentos recebidos (portfolio_analytics.py, por data-com e cotas do dia): dinheiro que entrou.
+      // Posição aberta: o provento está na carteira (soma no valor). Encerrada: saiu junto com a venda (só no resultado).
+      const dv = (Number(x.dividends) || 0) * f;
+      D += dv; if (x.status === "open") Dab += dv;
       R += (Number(x.realized) || 0) * f;
       P += (Number(x.withdrawn) || 0) * f;                // vendido pelo usuário: o dinheiro saiu da carteira
       if (x.status === "won") won++; else if (x.status === "lost") lost++;
@@ -2929,12 +2996,12 @@
       else if ((x.status === "won" || x.status === "lost" || x.status === "closed") && !ehLivre(x))
         fech += dep * (Number(x.alloc_pct) || 0) / 100 * (Number(x.ret_pct) || 0) / 100;     // operação encerrada da estratégia
     });
-    const res = V - C + R + fech, closed = won + lost;
+    const res = V - C + R + fech + D, closed = won + lost;
     let value, total_return;
     // K = capital aplicado: custo do que está aberto − lucro realizado que ficou na carteira (HRP) + dinheiro que saiu nas vendas
-    if (temLivre) { value = V + fech; const K = C - R + P; total_return = K > 0 ? res / K * 100 : null; }
+    if (temLivre) { value = V + fech + Dab; const K = C - R + P; total_return = K > 0 ? res / K * 100 : null; }
     else { value = dep + res; total_return = dep > 0 ? res / dep * 100 : null; }                      // só estratégias: sobre o depósito
-    return { value, total_return, resultado: res, win_rate: closed ? won / closed * 100 : null, n_open: open };
+    return { value, total_return, resultado: res, dividendos: D, win_rate: closed ? won / closed * 100 : null, n_open: open };
   }
 
   // números do topo (Minha mesa E Terminal PORT): uma função só, para as duas telas nunca divergirem
@@ -2996,8 +3063,11 @@
     const marca = (x, k, v0, v1) => { if (v0 > 0 && Math.abs(v1 / v0 - 1) > 1e-6) hist.push({ position_id: x.id, chave: String(k).slice(0, 60), origem, fator: r6(v1 / v0), v_antes: r2(v0), v_depois: r2(v1) }); };
     let dLivre = 0;
     const soma = (k, v) => { novoK[k] = (novoK[k] || 0) + v; };
+    // renda fixa: a análise oficial (Python) identifica cada aplicação pelo id; a instantânea (Edge Function) junta por
+    // indexador e taxa ("RF:SELIC:100"). Aceita as duas — senão o ajuste perderia a parte destinada à renda fixa
+    const rfMotor = x => "RF:" + String(x.rf_index || (x.asset_class === "rf_us" ? "UST" : "PRE")).toUpperCase() + ":" + Number(x.rf_rate || 0);
     for (const x of pos.filter(ehLivre)) {
-      const k = chaveAtivo(x), sF = fatorK[k], f = fatorBase(x, pos, dep, base, fx, A), v0 = vcNativo(x, dep);
+      const k = chaveAtivo(x), sF = fatorK[k] ?? (ehRF(x) ? fatorK[rfMotor(x)] : undefined), f = fatorBase(x, pos, dep, base, fx, A), v0 = vcNativo(x, dep);
       if (sF == null || Math.abs(sF - 1) < 1e-4) { soma(k, v0.V * f); continue; }
       let patch = null, v1 = v0.V;
       if (ehRF(x)) {                                      // renda fixa: escala o valor aplicado (o rendimento segue a mesma taxa)
@@ -3042,11 +3112,11 @@
         mudou = true; if (aberta) soma(k, V1); marca(x, k, V, V1);
       } else if (aberta) { soma(k, V); if (m3) novoM3[k] = (novoM3[k] || 0) + V; }
       if (mudou || Math.abs(dep1 - dep) > 0.005) {                   // base mudou: mantém o valor em dinheiro de cada posição
-        const patch = { alloc_pct: r4(Math.min(100, N1 / dep1 * 100)) };
+        const patch = { alloc_pct: r6(Math.min(100, N1 / dep1 * 100)) };          // 6 casas: o valor em dinheiro fica exato
         if (mudou) {
           patch.realized = r6(real);
           const px = Number(x.current_price ?? x.entry) || 0;
-          if (sF > 1 && px > 0) { patch.entry = r6(px / (1 + r1)); patch.ret_pct = r2(r1 * 100); }
+          if (sF > 1 && px > 0) { patch.entry = r6(px / (1 + r1)); patch.ret_pct = r6(r1 * 100); }
         }
         upd.push({ id: x.id, patch });
       }
@@ -3063,12 +3133,12 @@
     try {
       const rfPos = {}; pos.forEach(x => { if (ehLivre(x) && ehRF(x)) rfPos[x.id] = x; });
       const rot = {}; (A.assets || []).forEach(a => { rot[a.id] = a.label; });
-      const lista = [];
+      const lista = [], livreK = new Set(pos.filter(ehLivre).map(chaveAtivo));
       Object.keys(novoK).forEach(k => {
-        const m3v = novoM3[k] || 0, v = r2(novoK[k] - m3v);
+        const m3v = novoM3[k] || 0, v = r2(novoK[k] - m3v), sinal = livreK.has(k) ? {} : { sinal: true };   // só do sinal: sem câmbio
         if (rfPos[k]) { const x = rfPos[k]; if (v > 0.005) lista.push({ s: "RF:" + String(x.rf_index || (x.asset_class === "rf_us" ? "UST" : "PRE")).toUpperCase(), taxa: Number(x.rf_rate || 0), v, label: rot[k] }); return; }
-        if (v > 0.005) lista.push({ s: k, v, label: rot[k] });
-        if (m3v > 0.005) lista.push({ s: k, v: r2(m3v), label: rot[k], m3: true });       // parcela Markov 3: o motor não mexe
+        if (v > 0.005) lista.push({ s: k, v, label: rot[k], ...sinal });
+        if (m3v > 0.005) lista.push({ s: k, v: r2(m3v), label: rot[k], m3: true, ...sinal });       // parcela Markov 3: o motor não mexe
       });
       const { data } = await sb.auth.getSession(), tk = data && data.session && data.session.access_token;
       if (tk && lista.length) {
@@ -3724,7 +3794,7 @@
       const Hr = (A && A.hrp) || {};
       const secoes = [
         ["Carteira", [["Valor da carteira", num(cs.value), MO], ["Capital aplicado", num(cs.value - cs.resultado), MO],
-          ["Resultado (valor − capital aplicado)", num(cs.resultado), MO, 1], ["Resultado %", pct(cs.total_return), PC, 1],
+          ["Resultado (valor − capital aplicado)", num(cs.resultado), MO, 1], ["Dividendos recebidos (já no resultado)", num(cs.dividendos || 0), MO], ["Resultado %", pct(cs.total_return), PC, 1],
           ["Lucro realizado em ajustes (já no resultado)", num(linhas.reduce((t2, l) => t2 + l.Rb, 0)), MO, 1],
           ["Posições abertas", abertas.length, "0"], ["Taxa de acerto das estratégias", pct(cs.win_rate), PC],
           ["Câmbio do dia (R$ por US$, Banco Central)", num(fx), "#,##0.0000"]]],
@@ -4247,7 +4317,7 @@
       mk("MO", "US", "MO", "ACTIVE", 51.6, 7.8, 11.3), mk("XOM", "US", "XOM", "MONITORING", 118.2, 3.2, 6.6),
       mk("TAEE11", "BR", "BMFBOVESPA:TAEE11", "ACTIVE", 34.1, 8.9, 13.7), mk("BBSE3", "BR", "BMFBOVESPA:BBSE3", "ACTIVE", 38.4, 8.1, 12.4),
       mk("ITSA4", "BR", "BMFBOVESPA:ITSA4", "MONITORING", 10.9, 6.2, 9.8), mk("EGIE3", "BR", "BMFBOVESPA:EGIE3", "MONITORING", 41.7, 6.9, 10.5),
-      mk("CPLE6", "BR", "BMFBOVESPA:CPLE6", "ACTIVE", 9.8, 7.4, 11.0), mk("VIVT3", "BR", "BMFBOVESPA:VIVT3", "MONITORING", 52.3, 5.4, 8.1),
+      mk("CPLE3", "BR", "BMFBOVESPA:CPLE3", "ACTIVE", 9.8, 7.4, 11.0), mk("VIVT3", "BR", "BMFBOVESPA:VIVT3", "MONITORING", 52.3, 5.4, 8.1),
     ];
   }
   function drawDivHeat() {

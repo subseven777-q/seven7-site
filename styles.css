@@ -2094,3 +2094,9 @@ ol.lab-how li .lab-h3::before{content:counter(passo) ". "}
 .pf-sell-row td{display:block!important;text-align:left!important;white-space:normal}
 .pf-sell-row td::before{content:none!important}
 .pf-sell-box,.pf-sell-box label{text-align:left;align-items:stretch}
+/* nomes dos ativos (04/12/2026): dica do nome no check-up e sugestões na Minha mesa */
+.qq-nome{grid-column:1/-1;order:9;margin:-4px 0 0 4px;font-size:12px;color:var(--ink-2)}
+.qq-nome:empty{display:none}
+.ff-sug{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;color:var(--ink-2)}
+.ff-sug .chip{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--ink);cursor:pointer}
+.ff-sug .chip:hover,.ff-sug .chip:focus-visible{border-color:var(--accent);outline:none}

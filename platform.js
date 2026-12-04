@@ -29,7 +29,16 @@
   ];
   let CAT = null;
 
+  // nomes ("Banco do Brasil" -> BBAS3, "tesouro selic" -> renda fixa): nomes.js + data/nomes_ativos.json
+  let NOMES = null;
+  const nomes = () => NOMES || (NOMES = new Promise(res => {
+    if (window.S7Nomes) return window.S7Nomes.carrega().then(res);
+    const sc = document.createElement("script"); sc.src = "nomes.js?v=1";
+    sc.onload = () => window.S7Nomes.carrega().then(res); sc.onerror = () => res(null);
+    document.head.appendChild(sc);
+  }));
   async function catalogo() {
+    await nomes();
     if (CAT) return CAT;
     try { CAT = await (await fetch("data/quant_catalog.json?d=" + new Date().toISOString().slice(0, 10))).json(); } catch (e) { CAT = []; }
     return CAT;
@@ -41,7 +50,8 @@
   function linha(p) {
     const rf = (p.s || "").startsWith("RF:");
     return `<div class="qq-row">
-      <input class="qq-sym" list="qqCat" aria-label="${tx("Código do ativo", "Asset ticker")}" placeholder="${tx("Ativo (ex.: PETR4, AAPL, BTC, USD)", "Asset (e.g. PETR4, AAPL, BTC, USD)")}" value="${esc(rf ? "" : p.s || "")}" ${rf ? "hidden" : ""} maxlength="20" autocomplete="off" spellcheck="false">
+      <input class="qq-sym" list="qqCat" aria-label="${tx("Código do ativo", "Asset ticker")}" placeholder="${tx("Ativo (ex.: PETR4, Banco do Brasil, Apple, bitcoin)", "Asset (e.g. PETR4, Apple, Bitcoin)")}" value="${esc(rf ? "" : p.s || "")}" ${rf ? "hidden" : ""} maxlength="40" autocomplete="off" spellcheck="false">
+      ${rf ? "" : `<small class="qq-nome" aria-live="polite"></small>`}
       ${rf ? `<span class="qq-rf" data-s="${esc(p.s)}">${esc((RF_OPTS.find(o => o.s === p.s) || {}).l?.() || p.s)}</span>` : ""}
       ${rf ? `<label class="qq-taxa"><input type="number" inputmode="decimal" aria-label="${tx("Taxa", "Rate")}" step="0.1" min="0" value="${p.taxa ?? ""}"><span>${p.s === "RF:CDI" || p.s === "RF:SELIC" ? "%" : tx("% a.a.", "% p.a.")}</span></label>` : ""}
       <label class="qq-val"><span class="qq-cur"></span><input type="number" inputmode="decimal" aria-label="${tx("Valor investido", "Amount held")}" min="0" step="100" value="${p.v ?? ""}" placeholder="${tx("valor", "amount")}"></label>
@@ -82,7 +92,7 @@
         <div class="seg qq-base">${["BRL", "USD"].map(c => `<button data-c="${c}" class="${c === base ? "on" : ""}">${c}</button>`).join("")}</div>
       </div>
       <div id="qqRows">${exemplo.map(linha).join("")}</div>
-      <datalist id="qqCat">${cat.map(c => `<option value="${esc(c.s)}">${esc((CLS[c.c] || ["", ""])[A().lang === "en" ? 1 : 0])}</option>`).join("")}</datalist>
+      <datalist id="qqCat">${cat.map(c => `<option value="${esc(c.s.replace(/-USD$/, ""))}">${esc([window.S7Nomes && window.S7Nomes.nome(c.s), (CLS[c.c] || ["", ""])[A().lang === "en" ? 1 : 0]].filter(Boolean).join(" · "))}</option>`).join("")}</datalist>
       <div class="qq-tools">
         <button class="btn btn-ghost qq-add">+ ${tx("Ativo", "Asset")}</button>
         <select class="qq-addrf"><option value="">+ ${tx("Renda fixa…", "Fixed income…")}</option>${RF_OPTS.map(o => `<option value="${o.s}">${o.l()}</option>`).join("")}</select>
@@ -128,6 +138,21 @@
       $(".qq-add", host).disabled = $(".qq-addrf", host).disabled = n >= MAX_PUB;
     };
     host.addEventListener("click", e => { if (e.target.closest(".qq-del")) { e.target.closest(".qq-row").remove(); sync(); } });
+    const codigoDe = inp => {
+      const N = window.S7Nomes, row = inp.closest(".qq-row"), dica = $(".qq-nome", row), txt = inp.value.trim();
+      if (!N || !txt) { if (dica) dica.textContent = ""; return; }
+      const cod = txt.toUpperCase().replace(/\.SA$/, "");
+      if ((CAT || []).some(c => c.s === cod || c.s === cod + "-USD")) { inp.value = cod; if (dica) dica.textContent = N.nome(cod) && N.nome(cod) !== cod ? N.nome(cod) : ""; return; }
+      const nm = N.acha(txt);
+      if (!nm) { if (dica) dica.textContent = tx("não reconhecido", "not recognized"); return; }
+      if (nm.s.startsWith("RF:")) {                          // "tesouro selic", "CDB": vira uma linha de renda fixa
+        const o = RF_OPTS.find(x => x.s === nm.s) || RF_OPTS[0], v = $(".qq-val input", row).value;
+        row.insertAdjacentHTML("afterend", linha({ s: o.s, taxa: o.taxa, v: v || undefined })); row.remove(); sync(); return;
+      }
+      inp.value = nm.s === "FX:USD" ? "USD" : nm.cod;
+      if (dica) dica.textContent = nm.s === "FX:USD" ? tx("dólar", "US dollar") : nm.n || "";
+    };
+    host.addEventListener("change", e => { if (e.target.classList.contains("qq-sym")) codigoDe(e.target); });
     $$(".qq-base button", host).forEach(b => b.onclick = () => { base = b.dataset.c; $$(".qq-base button", host).forEach(x => x.classList.toggle("on", x === b)); sync(); });
     $(".qq-add", host).onclick = () => { rows.insertAdjacentHTML("beforeend", linha({})); sync(); $$(".qq-sym", rows).pop().focus(); };
     $(".qq-addrf", host).onchange = e => {
@@ -136,6 +161,7 @@
     };
     $(".qq-clear", host).onclick = () => { rows.innerHTML = linha({}); out.innerHTML = ""; sync(); };
     $(".qq-go", host).onclick = async () => {
+      await nomes(); $$(".qq-sym", host).forEach(codigoDe);
       const pos = ler(host);
       if (!pos.length) { out.innerHTML = `<div class="q-empty">${tx("Adicione pelo menos um ativo com valor.", "Add at least one asset with an amount.")}</div>`; return; }
       const go = $(".qq-go", host); go.disabled = true;
@@ -211,7 +237,7 @@
         const g = f => p * Math.log(1 + f * v.b) + q * Math.log(1 - f);
         return [["f* (Kelly)", nf(k * 100, 1) + "%"], [tx("Meio Kelly", "Half-Kelly"), nf(k * 50, 1) + "%"],
           [tx("Expectativa por R", "Expectancy per R"), nf(p * v.b - q, 3) + " R"],
-          [tx("Crescimento/aposta (½ Kelly)", "Growth/bet (½ Kelly)"), k > 0 ? nf(g(k / 2) * 100, 3) + "%" : "—"],
+          [tx("Crescimento por operação (½ Kelly)", "Growth per trade (½ Kelly)"), k > 0 ? nf(g(k / 2) * 100, 3) + "%" : "—"],
           [tx("Veredito", "Verdict"), k > 0 ? tx("tem vantagem", "has an edge") : tx("sem vantagem — não aposte", "no edge — don't bet")]];
       },
       fx: "f* = (b·p − q) / b",
