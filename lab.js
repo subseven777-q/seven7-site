@@ -105,7 +105,7 @@
         <p class="lab-vies" id="lfVies"></p>
       </fieldset>
       <fieldset class="lab-etapa"><legend><span class="lab-n">3</span> Variável que mede a hipótese</legend>
-        <p class="lab-formula">Escolha o indicador que traduz o mecanismo em número. Comece com poucas variáveis bem justificadas: cada uma a mais aumenta a chance de achar um padrão por sorte. Os fatores clássicos da literatura (momentum 12-1, reversão, volatilidade, máxima de 52 semanas, iliquidez) estão no grupo Fatores.</p>
+        <p class="lab-formula">Escolha o indicador que traduz o mecanismo em número. Comece com poucas variáveis bem justificadas: cada uma a mais aumenta a chance de achar um padrão por sorte. Os fatores clássicos da literatura (momentum 12-1, reversão, volatilidade, máxima de 52 semanas, iliquidez) estão no grupo Fatores. Juros, curva, crédito, VIX e dólar estão no grupo Macro: são iguais para todos os ativos e dizem quando o mercado rende mais, não quais ativos.</p>
         <label class="lab-l"><span class="lab-lt">Indicador</span><select id="lfInd">${opcoesInd("rsi")}</select></label>
         <p class="lab-formula" id="lfFormula"></p>
         <label class="lab-l" id="lfTransfBox"><span class="lab-lt">Forma da variável <small>z-score e rank deixam a variável comparável entre ativos e épocas</small></span>
@@ -181,6 +181,11 @@
       const ops = ind.saidas.map(x => `<option value="${x}">${esc(rot(x, ind))}</option>`).join("");
       q("saida").innerHTML = ops; q("outra").innerHTML = ops;
       if (ind.saidas.length > 1) q("outra").value = ind.saidas[1];
+      const mac = ind.categoria === "Macro", okM = ["acima_nivel", "abaixo_nivel", "subindo", "caindo"];
+      [...q("cond").options].forEach(o => { o.disabled = mac && !okM.includes(o.value); });
+      if (mac && !okM.includes(q("cond").value)) q("cond").value = "acima_nivel";
+      if (mac) q("base").value = "ativo";
+      q("base").disabled = mac;
       d.querySelector('[data-box="params"]').innerHTML = Object.entries(ind.params).map(([k, p]) =>
         `<label class="lab-l"><span class="lab-lt">${esc(k)} <small>${p[1]} a ${p[2]}</small></span><input data-fp="${esc(k)}" value="${(i0.ind === ind.id && i0.params && i0.params[k] != null) ? i0.params[k] : p[0]}"></label>`).join("");
       condMuda();
@@ -213,7 +218,8 @@
   }
   function troca() {
     const ind = IND[$("#lfInd").value];
-    $("#lfFormula").innerHTML = esc(ind.formula) + (ind.atraso ? ` <b>Confirmado com ${ind.atraso} barra(s) de atraso (sem olhar o futuro).</b>` : "");
+    $("#lfFormula").innerHTML = esc(ind.formula) + (ind.atraso ? ` <b>Confirmado com ${ind.atraso} barra(s) de atraso (sem olhar o futuro).</b>` : "")
+      + (ind.categoria === "Macro" ? " <b>Variável macro (FRED):</b> igual para todos os ativos; cada valor só é usado a partir do dia em que foi publicado. Em nível, essas séries mudam devagar e geram correlações por acaso: teste também a variação (n maior que 0)." : "");
     $("#lfRegra").innerHTML = regrasDe(ind).map((r, i) => `<option value="${i}">${esc(r.rot)}</option>`).join("");
     $("#lfParams").innerHTML = Object.entries(ind.params).map(([k, p]) =>
       `<label class="lab-l lab-param"><span class="lab-lt">${esc(k)} <small>${p[1]} a ${p[2]}</small></span><input data-p="${esc(k)}" value="${sugestao(p, (ind.inteiros || []).includes(k))}"></label>`).join("") || `<p class="muted-note">Sem parâmetros.</p>`;
@@ -237,7 +243,7 @@
   }
   function trocaTransf(semNivel) {
     const t = $("#lfTransf").value, el = $("#lfTransfNota"), min = (CAT.variavel && CAT.variavel.xs_min_ativos) || 10;
-    const rank = $("#lfTransf").querySelector('[value="rank"]'); rank.disabled = nAtivos() < min;
+    const rank = $("#lfTransf").querySelector('[value="rank"]'); rank.disabled = nAtivos() < min || IND[$("#lfInd").value].categoria === "Macro";
     if (t === "rank" && rank.disabled) $("#lfTransf").value = "bruto";
     const tt = $("#lfTransf").value;
     el.hidden = tt === "bruto";
@@ -306,7 +312,7 @@
   const TRF = { bruto: "a variável", z: "o z-score da variável", rank: "o rank da variável entre os ativos" };
   const UNI = { sp100: "ações do S&P 100 (lista de hoje)", etfs: "ETFs SPY, QQQ e IWM", setores: "11 ETFs de setores dos EUA", multiativos: "8 ETFs multiativos" };
   function frase(p) {
-    const ind = IND[p.ind], r = regrasDe(ind).find(x => x.tipo === p.tipo && x.saida === p.saida && (!x.dirFixa || x.dirFixa === p.direcao)) || { rot: p.tipo };
+    const ind = IND[p.ind], r = regrasDe(ind).find(x => x.tipo === p.tipo && (x.saida === p.saida || !p.saida) && (!x.dirFixa || x.dirFixa === p.direcao)) || { rot: p.tipo };
     const dir = r.dirFixa ? "" : p.direcao === "acima" ? " para cima" : " para baixo";
     const niv = p.tipo === "cruza_nivel" && p.nivel && p.nivel.length ? ` ${junta(p.nivel)}${p.transf === "z" ? " desvio(s)" : p.transf === "rank" ? " (percentil)" : ""}` : "";
     const uni = p.universo === "lista" ? `${(p.tickers || []).length} ativo(s) escolhido(s)` : UNI[p.universo];
@@ -509,20 +515,20 @@
     const CON = { confirma: ["ok", "Os dados confirmam a previsão"], contradiz: ["no", "Os dados contradizem a previsão"],
       sem_evidencia: ["", "Sem evidência de poder preditivo"], insuficiente: ["", "Dados insuficientes"] }[v.conclusao] || ["", ""];
     const forma = { bruto: "valor do indicador", z: "z-score no histórico do ativo", rank: "rank entre os ativos no dia" }[v.variavel.transf] || "";
-    const xs = v.ic.some(x => x.xs != null);
+    const xs = v.ic.some(x => x.xs != null), agg = b === "agg";
     const linhasIc = v.ic.map(x => `<tr${x.h === hd ? ' class="lab-destaque"' : ""}><th scope="row">${x.h} ${x.h === 1 ? "dia" : "dias"}${x.h === hd ? " (declarado)" : ""}</th>
-      ${xs ? `<td class="${cls(x.xs, x.xs_t)}">${nf(x.xs, 3)}</td><td>${nf(x.xs_t, 1)}</td>` : ""}
-      <td class="${cls(x.ts, x.ts_t)}">${nf(x.ts, 3)}</td><td>${nf(x.ts_t, 1)}</td><td>${x.ts_sinal_pct == null ? "—" : nf(x.ts_sinal_pct, 0) + "%"}</td></tr>`);
+      ${agg ? `<td class="${cls(x.agg, x.agg_t)}">${nf(x.agg, 3)}</td><td>${nf(x.agg_t, 1)}</td><td>${nf(x.agg_datas, 0)}</td></tr>` : `${xs ? `<td class="${cls(x.xs, x.xs_t)}">${nf(x.xs, 3)}</td><td>${nf(x.xs_t, 1)}</td>` : ""}
+      <td class="${cls(x.ts, x.ts_t)}">${nf(x.ts, 3)}</td><td>${nf(x.ts_t, 1)}</td><td>${x.ts_sinal_pct == null ? "—" : nf(x.ts_sinal_pct, 0) + "%"}</td></tr>`}`);
     const q = v.quintis, qm = q.q.reduce((a, x) => a + (x.ret_bps || 0), 0) / q.q.length;   // excesso sobre a média dos 5
     const qx = q.q.map(x => ({ ...x, ex: x.ret_bps == null ? null : x.ret_bps - qm })), qmax = Math.max(...qx.map(x => Math.abs(x.ex || 0)), 0.1);
     const red = v.redundancia || [];
     return `<p class="muted-note lab-h4-1">Passo 3 do processo: antes da regra, a variável carrega informação sobre o retorno futuro? ${esc(v.nota)}</p>
       <div class="lab-dado ${CON[0]}"><h4 class="lab-h4">${CON[0] === "ok" ? "✓ " : CON[0] === "no" ? "⚠ " : ""}${CON[1]}</h4>
         <p class="lab-leitura">Previsão registrada antes do teste: quanto maior ${esc(v.variavel.indicador)} (${esc(forma)}), <b>${e.sinal === "+" ? "maior" : "menor"}</b> o retorno nos próximos ${hd} dias. ${esc(v.texto)}</p>
-        <p class="muted-note">Medida principal: ${b === "xs" ? "correlação entre os ativos em cada data (a variável escolhe quais ativos vão melhor?)" : "correlação ao longo do tempo dentro de cada ativo (a variável indica quando o ativo vai melhor?)"}. ${v.variavel.ativos} ativos, ${esc(v.variavel.periodo ? v.variavel.periodo.join(" a ") : "")}.</p></div>
+        <p class="muted-note">Medida principal: ${agg ? "correlação ao longo do tempo entre a variável macro e o retorno médio do universo (a variável indica quando o mercado vai melhor?), uma data por período, sem sobreposição" : b === "xs" ? "correlação entre os ativos em cada data (a variável escolhe quais ativos vão melhor?)" : "correlação ao longo do tempo dentro de cada ativo (a variável indica quando o ativo vai melhor?)"}. ${v.variavel.ativos} ativos, ${esc(v.variavel.periodo ? v.variavel.periodo.join(" a ") : "")}.</p></div>
       <h4 class="lab-h4">Correlação com o retorno futuro (IC) por horizonte</h4>
       <p class="muted-note">IC é a correlação de postos entre a variável no fechamento e o retorno da abertura seguinte em diante. Em ações, um IC de 0,02 a 0,05 já é relevante; o que importa é ser consistente (t de 2 ou mais). Verde: no sentido declarado e significativo; vermelho: significativo no sentido oposto.</p>
-      ${tab([...["Horizonte"], ...(xs ? ["IC entre ativos", "t"] : []), "IC no tempo", "t", "Ativos no sentido"], linhasIc)}
+      ${tab(agg ? ["Horizonte", "IC no tempo", "t", "Datas"] : [...["Horizonte"], ...(xs ? ["IC entre ativos", "t"] : []), "IC no tempo", "t", "Ativos no sentido"], linhasIc)}
       <h4 class="lab-h4">Retorno médio por quinto da variável (${q.h} dias)</h4>
       <p class="muted-note">A variável é dividida em cinco faixas ${esc(q.modo)}. Se a previsão estiver certa, o retorno ${e.sinal === "+" ? "sobe" : "cai"} da faixa 1 para a 5. ${q.passos_no_sentido == null ? "" : `${q.passos_no_sentido} de 4 passos no sentido declarado.`}</p>
       <p class="muted-note">Barras: diferença de cada faixa para a média das cinco (${nf(qm, 1)} bps), para tirar o efeito do mercado no período.</p>
@@ -530,8 +536,8 @@
       ${v.anos && v.anos.length ? `<h4 class="lab-h4">Estabilidade ano a ano (${hd} dias)</h4>
         <p class="muted-note">Em ${nf(v.anos_no_sentido_pct, 0)}% dos anos o IC teve o sinal declarado. Uma relação real aparece na maioria dos anos, não em um ou dois.</p>
         <div class="lab-anos">${v.anos.map(a => `<span class="${Math.sign(a.ic) === sinal ? "pos" : "neg"}"><b>${a.ano}</b>${nf(a.ic, 3)}</span>`).join("")}</div>` : ""}
-      ${red.length ? `<h4 class="lab-h4">Redundância com fatores clássicos</h4>
-        <p class="muted-note">${v.redundante ? `<b>A variável se parece muito com ${esc(v.redundante.fator)} (correlação ${nf(v.redundante.rho, 2)}).</b> Um resultado com ela provavelmente é esse fator conhecido, não uma descoberta nova.` : "Correlação média, dentro de cada ativo, entre a variável e fatores conhecidos. Acima de 0,7 a variável é basicamente o mesmo fator."}</p>
+      ${red.length ? `<h4 class="lab-h4">${agg ? "Redundância com o estado do mercado" : "Redundância com fatores clássicos"}</h4>
+        <p class="muted-note">${v.redundante ? `<b>A variável se parece muito com ${esc(v.redundante.fator)} (correlação ${nf(v.redundante.rho, 2)}).</b> Um resultado com ela provavelmente é esse fator conhecido, não uma descoberta nova.` : agg ? "Correlação entre a variável macro e o estado do próprio mercado (SPY). Acima de 0,7 a variável é basicamente esse estado com outro nome." : "Correlação média, dentro de cada ativo, entre a variável e fatores conhecidos. Acima de 0,7 a variável é basicamente o mesmo fator."}</p>
         ${tab(["Fator", "Correlação"], red.map(x => `<tr><th scope="row">${esc(x.fator)}${x.propria ? " <small>(a própria variável, sem transformação)</small>" : ""}</th><td>${nf(x.rho, 2)}</td></tr>`))}` : ""}
       ${v.evento ? `<h4 class="lab-h4">Depois do sinal da regra</h4>
         <p class="lab-leitura">Nos ${nf(v.evento.n, 0)} sinais da regra (parâmetros padrão), o retorno médio nos ${hd} dias seguintes foi de ${nf(v.evento.apos_sinal_bps, 1)} bps, contra ${nf(v.evento.qualquer_dia_bps, 1)} bps em um dia qualquer: diferença de ${nf(v.evento.diferenca_bps, 1)} bps (t = ${nf(v.evento.t, 1)}), ${esc(v.evento.nota)}.</p>` : ""}`;
