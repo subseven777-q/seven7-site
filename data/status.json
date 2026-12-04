@@ -1,19 +1,19 @@
 {
-  "last_run": "2026-12-03T22:18:48+00:00",
+  "last_run": "2026-12-04T22:11:15+00:00",
   "success": true,
-  "data_through": "2026-12-03",
+  "data_through": "2026-12-04",
   "steps": [
     {
       "step": "update_data",
       "ok": true,
       "returncode": 0,
-      "seconds": 49.0
+      "seconds": 33.0
     },
     {
       "step": "build_earnings",
       "ok": true,
       "returncode": 0,
-      "seconds": 289.0
+      "seconds": 34.0
     },
     {
       "step": "build_metrics",
@@ -25,25 +25,25 @@
       "step": "build_risk_levels",
       "ok": true,
       "returncode": 0,
-      "seconds": 187.0
+      "seconds": 177.0
     },
     {
       "step": "compute_fscores",
       "ok": true,
       "returncode": 0,
-      "seconds": 2.0
+      "seconds": 3.0
     },
     {
       "step": "compute_formulas",
       "ok": true,
       "returncode": 0,
-      "seconds": 132.0
+      "seconds": 2.0
     },
     {
       "step": "build_dividends",
       "ok": true,
       "returncode": 0,
-      "seconds": 50.0
+      "seconds": 25.0
     },
     {
       "step": "push_signals",
@@ -61,25 +61,25 @@
       "step": "update_portfolios",
       "ok": true,
       "returncode": 0,
-      "seconds": 6.0
+      "seconds": 5.0
     },
     {
       "step": "portfolio_analytics",
       "ok": true,
       "returncode": 0,
-      "seconds": 18.0
+      "seconds": 17.0
     },
     {
       "step": "quant_matrix",
       "ok": true,
       "returncode": 0,
-      "seconds": 54.0
+      "seconds": 21.0
     },
     {
       "step": "push_notify",
       "ok": true,
       "returncode": 0,
-      "seconds": 3.0
+      "seconds": 2.0
     },
     {
       "step": "weekly_email",
@@ -97,19 +97,19 @@
       "step": "build_sectors",
       "ok": true,
       "returncode": 0,
-      "seconds": 117.0
+      "seconds": 113.0
     },
     {
       "step": "build_regimes",
       "ok": true,
       "returncode": 0,
-      "seconds": 23.0
+      "seconds": 45.0
     },
     {
       "step": "measure_theta",
       "ok": true,
       "returncode": 0,
-      "seconds": 2.0
+      "seconds": 1.0
     },
     {
       "step": "markov3_monitor",
@@ -121,7 +121,7 @@
       "step": "push_member_payloads",
       "ok": true,
       "returncode": 0,
-      "seconds": 1.0
+      "seconds": 2.0
     },
     {
       "step": "build_artifact",
