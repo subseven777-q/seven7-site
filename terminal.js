@@ -56,16 +56,18 @@
   // ---------------- dados Seven7 ----------------
   async function loadFeeds(force) {
     if (!API) return;
-    if (force || !NEWS) { const n = await API.payload("term_news"); if (n !== undefined) NEWS = n; }
-    if (force || !MACRO) { const m = await API.payload("term_macro"); if (m !== undefined) MACRO = m; }
+    // leitura que falhou (null: rede, sessão expirando) não apaga o que já está na tela; tenta de novo uma vez
+    const pl = async k => { let v = await API.payload(k); if (v === null) { await new Promise(r => setTimeout(r, 1500)); v = await API.payload(k); } return v; };
+    if (force || !NEWS) { const n = await pl("term_news"); if (n) NEWS = n; }
+    if (force || !MACRO) { const m = await pl("term_macro"); if (m) MACRO = m; }
     for (const m of ["us", "br"]) {
       try { const r = await fetch(`data/intraday_${m}.json?t=${Math.floor(Date.now() / 60000)}`); INTRA[m] = r.ok ? await r.json() : null; }
       catch (e) { INTRA[m] = null; }
     }
-    try { const r = await fetch(`data/regime.json?t=${Math.floor(Date.now() / 60000)}`); REGIME = r.ok ? await r.json() : null; } catch (e) { REGIME = null; }
-    try { const r = await fetch(`data/sectors.json?t=${Math.floor(Date.now() / 60000)}`); SECTS = r.ok ? await r.json() : null; } catch (e) { SECTS = null; }
-    try { const r = await fetch(`data/regimes.json?t=${Math.floor(Date.now() / 600000)}`); REGS = r.ok ? await r.json() : null; } catch (e) { REGS = null; }
-    try { const r = await fetch(`data/regime_intradiario.json?t=${Math.floor(Date.now() / 60000)}`); RGID = r.ok ? await r.json() : null; } catch (e) { RGID = null; }
+    try { const r = await fetch(`data/regime.json?t=${Math.floor(Date.now() / 60000)}`); if (r.ok) REGIME = await r.json(); } catch (e) { /* mantém o último bom */ }
+    try { const r = await fetch(`data/sectors.json?t=${Math.floor(Date.now() / 60000)}`); if (r.ok) SECTS = await r.json(); } catch (e) { /* mantém o último bom */ }
+    try { const r = await fetch(`data/regimes.json?t=${Math.floor(Date.now() / 600000)}`); if (r.ok) REGS = await r.json(); } catch (e) { /* mantém o último bom */ }
+    try { const r = await fetch(`data/regime_intradiario.json?t=${Math.floor(Date.now() / 60000)}`); if (r.ok) RGID = await r.json(); } catch (e) { /* mantém o último bom */ }
     HEDGES = null;
     if (API.sb && API.member && !API.preview) {
       try { const { data } = await API.sb.from("signals").select("ticker,state,pct_in_range,price").in("ticker", ["__HEDGE__", "__HEDGE_BR__"]); HEDGES = data || null; }
@@ -482,7 +484,7 @@
     const th = (k, l, c = "num") => `<th class="${c} rg-sort" data-k="${k}">${l}${RG_ST.sort === k ? (RG_ST.dir < 0 ? " ▾" : " ▴") : ""}</th>`;
     host.innerHTML = `<div class="term-tools">${["BR", "US"].map(m => `<button class="term-chip ${m === mk ? "on" : ""}" data-go="RMAP ${m}">${m === "BR" ? "Brasil" : tx("EUA", "US")}</button>`).join("")}
         <span class="sx-sep"></span>${Object.entries(HZ()).map(([k, v]) => `<button class="term-chip rg-hz ${k === hz ? "on" : ""}" data-hz="${k}">${v}</button>`).join("")}
-        <span class="term-asof">${at.length} ${tx("ativos", "assets")} · ${ago(REGS.gerado)}</span></div>
+        <span class="term-asof">${at.length} ${tx("ativos", "assets")} · ${ago((REGS.defasado || {})[mk] || REGS.gerado)}${(REGS.defasado || {})[mk] ? " · " + tx("último cálculo disponível, atualização pendente", "last available run, update pending") : ""}</span></div>
       <div class="term-scroll">
         <div class="rg-amp">${[2, 1, 0].map(k => `<div style="--rg:${RGC[k]}"><b>${nf(cont[k] / Math.max(1, at.length) * 100, 0)}%</b><span>${tx("em volatilidade", "in")} ${RGN()[k].toLowerCase()}${PT() ? "" : " vol"}</span><small>${cont[k]} ${tx("ativos", "assets")}</small></div>`).join("")}</div>
         ${amp && amp.d ? `<div class="term-sub">${tx("Termômetro do mercado: % dos ativos em cada regime", "Market thermometer: % of assets in each regime")}</div><canvas class="rg-ampcv"></canvas>` : ""}
