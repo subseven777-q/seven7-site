@@ -30,19 +30,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Seven7">
 <!-- /pwa -->
-<link rel="stylesheet" href="styles.css?v=115">
+<link rel="stylesheet" href="styles.css?v=116">
 </head>
 <body data-page="ia">
 <div id="nav-root"></div>
 
 <div class="page-hero ia-hero">
-  <div class="kicker">Carteiras de IA</div>
-  <h1>Um modelo de linguagem gere duas carteiras. Tudo fica registrado.</h1>
-  <p class="sub">Três vezes por pregão, o Claude lê a carteira, pesquisa notícias e resultados e decide sozinho: mantém, vende ou compra, dentro de limites fixos no código. Uma carteira opera ações dos EUA, a outra ações da B3. Não existe backtest: o histórico começa no primeiro dia e é mostrado inteiro, com acertos e erros.</p>
+  <div class="kicker" data-pt="Carteiras de IA" data-en="AI Portfolios">Carteiras de IA</div>
+  <h1 data-pt="Um modelo de linguagem gere duas carteiras. Tudo fica registrado." data-en="A language model manages two portfolios. Everything is on the record.">Um modelo de linguagem gere duas carteiras. Tudo fica registrado.</h1>
+  <p class="sub" data-langsec="en" hidden>Three times per session, Claude reads the portfolio, researches news and earnings and decides on its own: hold, sell or buy, within fixed limits in the code. One portfolio trades US stocks, the other Brazilian stocks on the B3. There is no backtest: the track record starts on day one and is shown in full, wins and losses alike.</p>
+  <p class="sub" data-langsec="pt">Três vezes por pregão, o Claude lê a carteira, pesquisa notícias e resultados e decide sozinho: mantém, vende ou compra, dentro de limites fixos no código. Uma carteira opera ações dos EUA, a outra ações da B3. Não existe backtest: o histórico começa no primeiro dia e é mostrado inteiro, com acertos e erros.</p>
 </div>
 
 <section class="section ia-sec">
-  <div id="iaLivros" class="ia-livros" aria-live="polite"><p class="muted-note">Carregando as carteiras…</p></div>
+  <div id="iaLivros" class="ia-livros" aria-live="polite"><p class="muted-note" data-pt="Carregando as carteiras…" data-en="Loading the portfolios…">Carregando as carteiras…</p></div>
 </section>
 
 <section class="section section-alt">
@@ -50,6 +51,22 @@
 </section>
 
 <section class="section" id="iaMetodo">
+  <div data-langsec="en" hidden>
+  <div class="section-head">
+    <h2>The hypothesis and how it will be judged</h2>
+    <p class="sub">We are quants: the idea comes with the criterion that would refute it, written before the result.</p>
+  </div>
+  <div class="ia-metodo">
+    <div><h3 class="lab-h3">Economic hypothesis</h3><p>Prices are slow to absorb complex public information: quarterly results, guidance revisions, material facts. A language model reads and summarizes that information faster and more consistently than most investors, and follows a policy without fatigue or attachment to a position. On the other side are investors who react slowly to that news.</p></div>
+    <div><h3 class="lab-h3">What refutes the idea</h3><p>After 120 sessions, non-positive annual alpha against the index (S&amp;P 500 in the US; Ibovespa on the B3, which is also compared with CDI, the Brazilian interbank rate), or a maximum drawdown above 15%. Alpha and beta only appear after 60 sessions, because before that the number is noise. High returns with high beta are market, not skill.</p></div>
+    <div><h3 class="lab-h3">Why there is no backtest</h3><p>The model was trained on texts from the past and knows what happened to each company. Any historical simulation would look into the future. The only honest evaluation is live, with every decision recorded at the moment it was made.</p></div>
+    <div><h3 class="lab-h3">Fixed rules in the code</h3><p>Long-only (never sells short), at most 12% of the portfolio per stock, minimum 5% cash and position size by conviction: 12% × 0.40, 0.70 or 1.00. The model cannot break these limits: the order is rejected before it exists. Rule changes only by human decision, recorded here.</p></div>
+    <div><h3 class="lab-h3">Money</h3><p>No real money. The US portfolio runs in an Interactive Brokers paper account; the B3 portfolio is virtual, filled at the last price with a cost of 0.05% per side, and its cash earns CDI. Curve prices come from Yahoo Finance.</p></div>
+    <div><h3 class="lab-h3">Origin</h3><p>Adapted from the bot presented by Roman Paolucci (Quant Guild) in the lesson "How to Build an AI Stock Trading Bot with Interactive Brokers", with Claude Opus in place of the original model and web search in place of the news feed.</p></div>
+  </div>
+  <p class="muted-note">Educational content. Not investment advice. Past performance does not guarantee future results.</p>
+  </div>
+  <div data-langsec="pt">
   <div class="section-head">
     <h2>A hipótese e como ela será julgada</h2>
     <p class="sub">Somos quant: a ideia vem com o critério que a derruba, escrito antes do resultado.</p>
@@ -63,10 +80,11 @@
     <div><h3 class="lab-h3">Origem</h3><p>Adaptação do robô apresentado por Roman Paolucci (Quant Guild) na aula "How to Build an AI Stock Trading Bot with Interactive Brokers", com o Claude Opus no lugar do modelo original e a busca na web no lugar do feed de notícias.</p></div>
   </div>
   <p class="muted-note">Conteúdo educacional. Não é recomendação de investimento. Resultado passado não garante resultado futuro.</p>
+  </div>
 </section>
 
 <div id="footer-root"></div>
-<script src="app.js?v=119"></script>
-<script src="ia.js?v=2"></script>
+<script src="app.js?v=120"></script>
+<script src="ia.js?v=3"></script>
 </body>
 </html>

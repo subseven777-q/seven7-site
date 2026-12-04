@@ -1418,6 +1418,7 @@
     initAuth();
     const cp = $("#copy"); if (cp) cp.textContent = t("footer.copy");
     if (window.S7Platform) window.S7Platform.lang();
+    document.dispatchEvent(new Event("s7:lang"));       // páginas com script próprio (lab.js, ia.js) redesenham no idioma novo
     if (PV_SENT) renderAppCard();
   }
   function guard(sel, fn) { if ($(sel)) fn(); }

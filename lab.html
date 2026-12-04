@@ -30,36 +30,38 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Seven7">
 <!-- /pwa -->
-<link rel="stylesheet" href="styles.css?v=115">
+<link rel="stylesheet" href="styles.css?v=116">
 </head>
 <body data-page="lab">
 <div id="nav-root"></div>
 
 <div class="page-hero lab-hero">
-  <div class="kicker">Laboratório</div>
-  <h1>Monte um modelo. O teste diz se é sorte.</h1>
-  <p class="sub">Comece pela hipótese econômica: de onde vem o retorno e quem está do outro lado. Depois escolha o indicador que mede essa ideia. O laboratório testa a hipótese em 10 anos de dados da Interactive Brokers, com o método de Marcos López de Prado, e diz se ela sobrevive fora da amostra.</p>
+  <div class="kicker" data-pt="Laboratório" data-en="Model lab">Laboratório</div>
+  <h1 data-pt="Monte um modelo. O teste diz se é sorte." data-en="Build a model. The test tells you if it is luck.">Monte um modelo. O teste diz se é sorte.</h1>
+  <p class="sub" data-langsec="en" hidden>Start with the economic hypothesis: where the return comes from and who is on the other side. Then choose the indicator that measures that idea. The lab tests the hypothesis on 10 years of Interactive Brokers data, with Marcos López de Prado's method, and tells you whether it survives out of sample.</p>
+  <p class="sub" data-langsec="pt">Comece pela hipótese econômica: de onde vem o retorno e quem está do outro lado. Depois escolha o indicador que mede essa ideia. O laboratório testa a hipótese em 10 anos de dados da Interactive Brokers, com o método de Marcos López de Prado, e diz se ela sobrevive fora da amostra.</p>
 </div>
 
 <section class="section lab-sec">
   <div id="labGate"></div>
   <div id="labApp" hidden>
     <nav class="lab-nav" aria-label="Laboratório">
-      <a href="#testes" data-v="testes">Meus testes <span class="lab-cont" id="labNT"></span></a>
-      <a href="#novo" data-v="novo">Novo teste</a>
+      <a href="#testes" data-v="testes"><span data-pt="Meus testes" data-en="My tests">Meus testes</span> <span class="lab-cont" id="labNT"></span></a>
+      <a href="#novo" data-v="novo"><span data-pt="Novo teste" data-en="New test">Novo teste</span></a>
       <a href="#paper" data-v="paper">Paper trading <span class="lab-cont" id="labNP"></span></a>
-      <a href="#metodo" data-v="metodo">Como funciona</a>
+      <a href="#metodo" data-v="metodo"><span data-pt="Como funciona" data-en="How it works">Como funciona</span></a>
     </nav>
     <div data-painel="testes" hidden><div id="labJobs"></div></div>
     <div data-painel="teste" hidden><div id="labResult"></div></div>
     <div data-painel="novo" hidden>
       <div class="lab-novo">
         <form id="labForm" class="chart-card lab-form" autocomplete="off"></form>
-        <aside id="labResumo" class="chart-card lab-resumo" aria-label="Resumo do pedido"></aside>
+        <aside id="labResumo" class="chart-card lab-resumo"></aside>
       </div>
     </div>
     <div data-painel="paper" hidden>
-      <p class="muted-note lab-intro">Modelos aprovados rodando todo dia sem dinheiro real, com as mesmas regras do teste. Os números são atualizados depois do fechamento de Nova York, com os dados da Interactive Brokers. Nenhuma ordem é enviada a corretora.</p>
+      <p class="muted-note lab-intro" data-langsec="en" hidden>Approved models running every day with no real money, under the same rules as the test. The numbers update after the New York close, with Interactive Brokers data. No order is sent to a broker.</p>
+      <p class="muted-note lab-intro" data-langsec="pt">Modelos aprovados rodando todo dia sem dinheiro real, com as mesmas regras do teste. Os números são atualizados depois do fechamento de Nova York, com os dados da Interactive Brokers. Nenhuma ordem é enviada a corretora.</p>
       <div id="labPaper"></div>
     </div>
     <div data-painel="metodo" hidden id="labPainelMetodo"></div>
@@ -68,6 +70,24 @@
 
 <section class="section section-alt" id="labMetodoPublico">
   <div id="labMetodo">
+    <div data-langsec="en" hidden>
+    <div class="section-head">
+      <h2>The process, step by step</h2>
+      <p class="sub">The lab follows the order of a quantitative process: the economic idea comes before the indicator, and each step starts only after the previous one.</p>
+    </div>
+    <ol class="lab-how">
+      <li><h3 class="lab-h3">Economic hypothesis</h3><p>Mandatory. You say where the return comes from, what the mechanism is, who is on the other side of the trade and what would refute the idea. It is recorded with the test before any result, and the report reaches a conclusion about it.</p></li>
+      <li><h3 class="lab-h3">Data</h3><p>Interactive Brokers, daily bars adjusted for splits and dividends, checked day by day against a second source. False spikes are corrected and logged without changing the original file; assets with doubtful data are quarantined. All 156 indicators pass an automatic test proving none uses future data, and each test measures the stationarity of the series the rule uses. There are universes without survivorship bias (ETFs), and the report warns when the universe has that bias. Every result records the exact dataset version.</p></li>
+      <li><h3 class="lab-h3">Variable</h3><p>The indicator that turns the mechanism into a number, out of 156 available, including the classic factors from the literature (12-1 momentum, reversal, volatility, 52-week high, illiquidity). It can be used as a value, as a z-score over the asset's history or as a rank among the assets that day. Before the test you declare the prediction (the higher the variable, the higher or lower the return over 1, 5 or 20 days); the report measures the correlation with future returns, year-by-year stability and similarity to known factors, without touching the holdout. The signal appears at the close and entry is at the next open.</p></li>
+      <li><h3 class="lab-h3">Model</h3><p>Triple-barrier entry and exit rule: target, stop or day limit, measured in the asset's volatility. Optionally, confluence filters and meta-labeling, which trains a second model only on training trades to discard weak signals.</p></li>
+      <li><h3 class="lab-h3">Rigorous backtest</h3><p>Purged combinatorial cross-validation (5 out-of-sample histories), Sharpe deflated by the number of trials, and PBO. The last 20% of the dates are held out: no choice uses that stretch, and the recommended combination runs on it only once.</p></li>
+      <li><h3 class="lab-h3">Validation and risk</h3><p>Comparison with buying and holding SPY, parameter stability (does the result come from a range or an isolated value?), performance by market regime and maximum drawdown with volatility scaled to 10% a year.</p></li>
+      <li><h3 class="lab-h3">Paper trading</h3><p>Approved models only. The model runs every day, with no real money, under the same rules and with data updated after the New York close. No order is sent to a broker.</p></li>
+      <li><h3 class="lab-h3">Monitoring</h3><p>Fixed rules, set in advance: it suggests turning the model off when the drawdown exceeds 1.5 times the backtest's or when, after 60 sessions, the average return is far below expectations. You decide whether to pause or turn it off.</p></li>
+    </ol>
+    <p class="muted-note lab-note">Passed = deflated Sharpe ≥ 0.95, PBO ≤ 30%, at least 30 trades, positive Sharpe in at least 75% of the out-of-sample paths and Sharpe above zero on the final holdout. The first four rules were set before any test; the holdout rule was added on 11/30/2026, before any model had passed. Backtest results do not guarantee future results.</p>
+    </div>
+    <div data-langsec="pt">
     <div class="section-head">
       <h2>O processo, passo a passo</h2>
       <p class="sub">O laboratório segue a ordem de um processo quantitativo: a ideia econômica vem antes do indicador, e cada passo só começa depois do anterior.</p>
@@ -83,11 +103,12 @@
       <li><h3 class="lab-h3">Monitoramento</h3><p>Regras fixas, definidas antes: sugere desligar quando a queda passa de 1,5 vez a do backtest ou quando, depois de 60 pregões, o retorno médio fica muito abaixo do esperado. Quem decide pausar ou desligar é você.</p></li>
     </ol>
     <p class="muted-note lab-note">Aprovado = Sharpe deflacionado ≥ 0,95, PBO ≤ 30%, pelo menos 30 operações, Sharpe positivo em pelo menos 75% dos caminhos fora da amostra e Sharpe acima de zero na reserva final. As quatro primeiras regras foram fixadas antes de qualquer teste; a da reserva foi acrescentada em 30/11/2026, antes de algum modelo ser aprovado. Resultado de backtest não garante resultado futuro.</p>
+      </div>
   </div>
 </section>
 
 <div id="footer-root"></div>
-<script src="app.js?v=119"></script>
-<script src="lab.js?v=10"></script>
+<script src="app.js?v=120"></script>
+<script src="lab.js?v=11"></script>
 </body>
 </html>
