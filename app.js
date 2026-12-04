@@ -888,6 +888,7 @@
     "hrp.done": { en: "Done: portfolio on the HRP weights, same total. Score {n0} → {n1}. Now place the trades at your broker.", pt: "Pronto: carteira nos pesos do HRP, com o mesmo total. Nota {n0} → {n1}. Agora faça as compras e vendas na sua corretora." },
     "hrp.doneLater": { en: "Done: {n} positions adjusted. Some asset is outside the instant engine, so the new score arrives within 15 minutes.", pt: "Pronto: {n} posições ajustadas. Algum ativo está fora do cálculo instantâneo, então a nota nova chega em até 15 minutos." },
     "hrp.preview": { en: "Sign in to apply it to your portfolio.", pt: "Entre na sua conta para aplicar na sua carteira." },
+    "hrp.pendente": { en: "The previous adjustment was already applied at {h}. These suggestions are from before it; the new analysis arrives within 15 minutes. Adjust again only after it.", pt: "O ajuste anterior já foi aplicado às {h}. As sugestões na tela são de antes dele; a análise nova chega em até 15 minutos. Ajuste de novo só depois dela." },
     "pf.fOk": { en: "Added ✓ — your score is recalculated within 15 minutes on weekdays (weekends: at 7 pm).", pt: "Adicionado ✓ — a nota é recalculada em até 15 minutos nos dias úteis (fim de semana: às 19:00)." },
     "pf.tAcaoBr": { en: "Brazilian stock / ETF (B3)", pt: "Ação / ETF Brasil (B3)" },
     "pf.tFii": { en: "Real estate fund (FII)", pt: "Fundo imobiliário (FII)" },
@@ -2970,6 +2971,12 @@
   // Livres primeiro (definem o novo valor automático); depois as de estratégia, reescaladas para manter o valor em dinheiro.
   let PF_A_OVR = null;                                    // análise instantânea quando o motor não pôde gravar
   async function rebalancear(A, alvo, novas, origem = "outro") {
+    // TRAVA: um ajuste feito DEPOIS da análise na tela já moveu as posições; aplicar de novo os mesmos fatores dobraria o ajuste
+    try {
+      const { data: ult } = await sb.from("portfolio_moves").select("at").in("origem", ["hrp", "protecao"]).order("at", { ascending: false }).limit(1);
+      const tA = Date.parse(A.analisado_em || A.asof || 0);
+      if (ult && ult[0] && Number.isFinite(tA) && Date.parse(ult[0].at) > tA) return { erro: false, pendente: ult[0].at };
+    } catch (e) { /* sem leitura do histórico: segue (o pior caso é o comportamento antigo) */ }
     const base = A.base || "USD", fx = await cambioHoje();
     const [po, pr] = await Promise.all([
       sb.from("portfolio_positions").select("*"),
@@ -3069,7 +3076,7 @@
           headers: { "content-type": "application/json", authorization: "Bearer " + tk, apikey: SUPABASE_ANON_KEY },
           body: JSON.stringify({ base, pos: lista, salvar: true }) })).json();
         salvo = !!(res && res.salvo); nota1 = res && res.nota != null ? res.nota : null;
-        PF_A_OVR = !salvo && res && res.assets ? { at: Date.now(), A: res } : null;   // sem gravar: mostra a análise nova mesmo assim
+        PF_A_OVR = !salvo && res && res.assets ? { at: Date.now(), A: { ...res, analisado_em: res.analisado_em || new Date().toISOString() } } : null;   // sem gravar: mostra a análise nova mesmo assim
       }
     } catch (e) { salvo = false; }
     return { erro: false, salvo, nota0: A.nota, nota1, n: upd.length + ins.length };
@@ -3082,6 +3089,7 @@
     const { alvo } = window.S7Quant.hrpPlan(A, ids);
     if (btn) { btn.disabled = true; btn.textContent = t("hrp.working"); }
     const r = await rebalancear(A, alvo, [], "hrp");
+    if (r.pendente) { if (btn) { btn.disabled = false; btn.textContent = t("hrp.adjust"); } return say("hrp.pendente", false, { h: new Date(r.pendente).toLocaleTimeString(LANG === "en" ? "en-US" : "pt-BR", { hour: "2-digit", minute: "2-digit" }) }); }
     if (r.erro) { if (btn) { btn.disabled = false; btn.textContent = t("hrp.adjust"); } return say("sig.addErr"); }
     track("hrp_aplicar", { n: ids ? ids.length : (A.assets || []).length, todos: !ids });
     const nome = ids && ids.length === 1 ? ((A.assets || []).find(a => a.id === ids[0]) || {}).label : null;
@@ -3208,6 +3216,7 @@
       r = await rebalancear(A, pl.alvo, pl.novaVb > 0 ? [novaHedge(m, pl.novaVb, px)] : [], "protecao");
     }
     if (btn) btn.disabled = false;
+    if (r.pendente) { if (msg) { msg.textContent = interp(t("hrp.pendente"), { h: new Date(r.pendente).toLocaleTimeString(LANG === "en" ? "en-US" : "pt-BR", { hour: "2-digit", minute: "2-digit" }) }); msg.className = "add-msg err"; } return; }
     if (r.erro) { if (msg) { msg.textContent = t("sig.addErr"); msg.className = "add-msg err"; } return; }
     track("hedge_aplicar", { m, modo });
     const temNota = r.nota1 != null && r.nota0 != null;
