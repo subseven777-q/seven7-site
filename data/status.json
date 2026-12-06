@@ -1,5 +1,5 @@
 {
-  "last_run": "2026-12-05T22:11:35+00:00",
+  "last_run": "2026-12-06T22:11:19+00:00",
   "success": true,
   "data_through": "2026-12-04",
   "steps": [
@@ -7,25 +7,25 @@
       "step": "update_data",
       "ok": true,
       "returncode": 0,
-      "seconds": 36.0
+      "seconds": 47.0
     },
     {
       "step": "build_earnings",
       "ok": true,
       "returncode": 0,
-      "seconds": 5.0
+      "seconds": 34.0
     },
     {
       "step": "build_metrics",
       "ok": true,
       "returncode": 0,
-      "seconds": 176.0
+      "seconds": 167.0
     },
     {
       "step": "build_risk_levels",
       "ok": true,
       "returncode": 0,
-      "seconds": 175.0
+      "seconds": 174.0
     },
     {
       "step": "compute_fscores",
@@ -43,7 +43,7 @@
       "step": "build_dividends",
       "ok": true,
       "returncode": 0,
-      "seconds": 79.0
+      "seconds": 21.0
     },
     {
       "step": "push_signals",
@@ -73,7 +73,7 @@
       "step": "quant_matrix",
       "ok": true,
       "returncode": 0,
-      "seconds": 30.0
+      "seconds": 35.0
     },
     {
       "step": "push_notify",
@@ -85,7 +85,7 @@
       "step": "weekly_email",
       "ok": true,
       "returncode": 0,
-      "seconds": 1.0
+      "seconds": 4.0
     },
     {
       "step": "compute_betas",
@@ -97,7 +97,7 @@
       "step": "build_sectors",
       "ok": true,
       "returncode": 0,
-      "seconds": 101.0
+      "seconds": 106.0
     },
     {
       "step": "build_regimes",
@@ -109,7 +109,7 @@
       "step": "measure_theta",
       "ok": true,
       "returncode": 0,
-      "seconds": 2.0
+      "seconds": 1.0
     },
     {
       "step": "markov3_monitor",
@@ -121,7 +121,7 @@
       "step": "push_member_payloads",
       "ok": true,
       "returncode": 0,
-      "seconds": 2.0
+      "seconds": 1.0
     },
     {
       "step": "build_artifact",
