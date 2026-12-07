@@ -641,6 +641,7 @@
       <div class="term-grid" id="termGrid">${[0, 1, 2, 3].map(i => `<section class="term-panel" data-i="${i}">
         <header><span class="tp-n">${i + 1}</span><span class="tp-code"></span><span class="tp-title"></span>
         <form class="tp-tkf" hidden><input class="tp-tk" spellcheck="false" autocomplete="off" aria-label="${tx("Trocar ativo (muda todos os painéis ligados)", "Change ticker (updates all linked panels)")}" title="${tx("Trocar ativo: muda todos os painéis do mesmo ativo", "Change ticker: updates every panel on the same ticker")}"></form>
+        <a class="tp-tv" hidden target="_blank" rel="noopener" title="${tx("Abrir este ativo no TradingView (nova aba). Se você tem conta lá, vê seu layout e seus dados.", "Open this ticker on TradingView (new tab). If you have an account there, you get your own layout and data.")}">${tx("Abrir no TradingView", "Open in TradingView")} ↗</a>
         <button class="tp-max" title="${tx("Maximizar", "Maximize")}" aria-label="${tx("Maximizar", "Maximize")}">⤢</button></header><div class="tp-body"></div></section>`).join("")}</div>`;
     tv($("#termTape"), "ticker-tape", { symbols: [["BMFBOVESPA:IBOV", "Ibovespa"], ["FOREXCOM:SPXUSD", "S&P 500"], ["FOREXCOM:NSXUSD", "Nasdaq"], ["FX_IDC:USDBRL", "USD/BRL"], ["CAPITALCOM:DXY", "DXY"],
       ["BMFBOVESPA:DI1F2027", "DI jan/27"], ["TVC:UKOIL", "Brent"], ["TVC:GOLD", tx("Ouro", "Gold")], ["BITSTAMP:BTCUSD", "BTC"], ["CAPITALCOM:VIX", "VIX"]].map(([proName, title]) => ({ proName, title })),
@@ -706,6 +707,7 @@
     const [fn, arg] = PANELS[i], f = FN[fn] || FN.HELP;
     p.querySelector(".tp-code").textContent = fn; p.querySelector(".tp-title").textContent = tx(f.n[0], f.n[1]) + (arg && !f.t ? " · " + arg : "");
     const tkf = p.querySelector(".tp-tkf"); if (tkf) { tkf.hidden = !f.t; tkf.querySelector("input").value = f.t ? (arg || "IBOV") : ""; }
+    const tva = p.querySelector(".tp-tv"); if (tva) { tva.hidden = !f.t; if (f.t) tva.href = "https://www.tradingview.com/chart/?symbol=" + encodeURIComponent(tvSym(arg || "IBOV")); }
     const body = p.querySelector(".tp-body");
     try { const r = f.run(body, arg || ""); if (r && r.catch) r.catch(e => { body.innerHTML = `<div class="term-empty">${esc(e.message || e)}</div>`; }); }
     catch (e) { body.innerHTML = `<div class="term-empty">${esc(e.message || e)}</div>`; }
