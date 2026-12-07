@@ -107,7 +107,7 @@
         <td><b>${esc(o.symbol)}</b></td><td>${nf(o.qty, 0)}</td><td>${nf(o.fill_px)}</td><td class="ia-motivo">${esc(o.reason)}</td></tr>`).join("");
     const fech = (L.teses_fechadas || []).map(t => `<li><b>${esc(t.symbol)}</b>: ${esc(t.narrative || t.motivo || "")}${t.saida_px ? ` <span class="muted-note">${EN() ? `Exited at ${nf(t.saida_px)} on ${dataBR(t.saida_em)}.` : `Saída a ${nf(t.saida_px)} em ${dataBR(t.saida_em)}.`}</span>` : ""}</li>`).join("");
     const rod = (L.rodadas || []).map((r, i) => `<details class="ia-rod"${i ? "" : " open"}><summary>${dataBR(r.hora)}: ${tx("patrimônio", "portfolio value")} ${moeda(M, r.nav)}, ${tx("caixa", "cash")} ${moeda(M, r.caixa)}</summary>
-        <div class="ia-relato">${relato(r.relato)}</div></details>`).join("");
+        <div class="ia-relato">${r.falha ? `<p class="muted-note">${tx("Esta rodada não aconteceu por uma falha técnica no serviço de IA. Nenhuma ordem foi enviada e a carteira ficou como estava.", "This round did not run because of a technical failure in the AI service. No orders were sent and the portfolio stayed as it was.")}</p>` : relato(r.relato)}</div></details>`).join("");
     return `<div class="ia-mem-livro">
       <h3 class="ia-mem-h">${esc(nomeL(L))}</h3>
       ${P.length ? `<div class="ia-tab-w"><table class="ia-tab">
