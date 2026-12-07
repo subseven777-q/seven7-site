@@ -574,7 +574,7 @@
     BTMM: { g: 3, n: ["Monitor de juros e macro (Selic, Focus, Fed, Treasuries)", "Rates & macro monitor"], run: btmm },
     GC: { g: 3, n: ["Curva de juros dos EUA", "US yield curve"], run: gc },
     GP: { g: 4, t: 1, n: ["Gráfico", "Price chart"], run: (h, a) => tv(h, "advanced-chart", { autosize: true, symbol: tvSym(a || "IBOV"), interval: "D", timezone: "America/Sao_Paulo",
-      theme: "dark", backgroundColor: "#0a0c0f", gridColor: "rgba(255,255,255,0.05)", style: "1", allow_symbol_change: true, hide_volume: false, withdateranges: true, studies: ["STD;SMA"] }) },
+      theme: "dark", backgroundColor: "#0a0c0f", gridColor: "rgba(255,255,255,0.05)", style: "1", allow_symbol_change: false, hide_volume: false, withdateranges: true, studies: ["STD;SMA"] }) },
     Q: { g: 4, t: 1, n: ["Cotação", "Quote"], run: (h, a) => tv(h, "symbol-info", { width: "100%", symbol: tvSym(a || "IBOV") }) },
     DES: { g: 4, t: 1, n: ["Descrição da empresa", "Company description"], run: (h, a) => {
       h.innerHTML = '<div class="term-stack"><div class="ts-a"></div><div class="ts-b"></div></div>';
@@ -640,12 +640,17 @@
       <div class="term-status" id="termStatus"></div>
       <div class="term-grid" id="termGrid">${[0, 1, 2, 3].map(i => `<section class="term-panel" data-i="${i}">
         <header><span class="tp-n">${i + 1}</span><span class="tp-code"></span><span class="tp-title"></span>
+        <form class="tp-tkf" hidden><input class="tp-tk" spellcheck="false" autocomplete="off" aria-label="${tx("Trocar ativo (muda todos os painéis ligados)", "Change ticker (updates all linked panels)")}" title="${tx("Trocar ativo: muda todos os painéis do mesmo ativo", "Change ticker: updates every panel on the same ticker")}"></form>
         <button class="tp-max" title="${tx("Maximizar", "Maximize")}" aria-label="${tx("Maximizar", "Maximize")}">⤢</button></header><div class="tp-body"></div></section>`).join("")}</div>`;
     tv($("#termTape"), "ticker-tape", { symbols: [["BMFBOVESPA:IBOV", "Ibovespa"], ["FOREXCOM:SPXUSD", "S&P 500"], ["FOREXCOM:NSXUSD", "Nasdaq"], ["FX_IDC:USDBRL", "USD/BRL"], ["CAPITALCOM:DXY", "DXY"],
       ["BMFBOVESPA:DI1F2027", "DI jan/27"], ["TVC:UKOIL", "Brent"], ["TVC:GOLD", tx("Ouro", "Gold")], ["BITSTAMP:BTCUSD", "BTC"], ["CAPITALCOM:VIX", "VIX"]].map(([proName, title]) => ({ proName, title })),
       showSymbolLogo: true, displayMode: "adaptive" });
     const form = ROOT.querySelector(".term-cmd"), inp = $("#termCmd");
     form.onsubmit = e => { e.preventDefault(); run(inp.value); inp.value = ""; };
+    ROOT.querySelectorAll(".tp-tkf").forEach(f => f.onsubmit = e => {   // campo de ativo do painel: troca o ativo e leva junto os painéis ligados
+      e.preventDefault(); const i = +f.closest(".term-panel").dataset.i, v = f.querySelector("input").value.trim().toUpperCase().split(/\s+/)[0];
+      if (v && !FN[v]) run(v, i); f.querySelector("input").blur();
+    });
     ROOT.addEventListener("click", e => {
       const go = e.target.closest("[data-go]");
       if (go) {                                          // ativo clicado num painel abre no PRÓXIMO painel; filtros ficam no mesmo
@@ -688,13 +693,19 @@
       const cur = PANELS[i][0]; fn = FN[cur] && FN[cur].t ? cur : "GP";
     }
     if (FN[fn].t && !rest.length) rest = [PANELS[i][1] || "IBOV"];
-    PANELS[i] = [fn, rest.join(" ")];
-    setFocus(i); paint(i); save(); status(`${i + 1} ▸ ${fn}${rest.length ? " " + rest.join(" ") : ""}`);
+    const antes = FN[PANELS[i][0]] && FN[PANELS[i][0]].t ? String(PANELS[i][1] || "").toUpperCase() : "", novo = rest.join(" ");
+    PANELS[i] = [fn, novo];
+    const ligados = [];                                   // painéis de ativo que mostravam o mesmo ativo seguem a troca (layout ATIVO)
+    if (FN[fn].t && antes && novo && novo !== antes)
+      PANELS.forEach((p, j) => { if (j !== i && FN[p[0]] && FN[p[0]].t && String(p[1] || "").toUpperCase() === antes) { p[1] = novo; ligados.push(j); } });
+    setFocus(i); paint(i); ligados.forEach(paint); save();
+    status(`${i + 1} ▸ ${fn}${rest.length ? " " + novo : ""}${ligados.length ? tx(` · painéis ${ligados.map(j => j + 1).join(", ")} também foram para ${novo}`, ` · panels ${ligados.map(j => j + 1).join(", ")} also moved to ${novo}`) : ""}`);
   }
   function paint(i) {
     const p = ROOT.querySelector(`.term-panel[data-i="${i}"]`); if (!p) return;
     const [fn, arg] = PANELS[i], f = FN[fn] || FN.HELP;
-    p.querySelector(".tp-code").textContent = fn; p.querySelector(".tp-title").textContent = tx(f.n[0], f.n[1]) + (arg ? " · " + arg : "");
+    p.querySelector(".tp-code").textContent = fn; p.querySelector(".tp-title").textContent = tx(f.n[0], f.n[1]) + (arg && !f.t ? " · " + arg : "");
+    const tkf = p.querySelector(".tp-tkf"); if (tkf) { tkf.hidden = !f.t; tkf.querySelector("input").value = f.t ? (arg || "IBOV") : ""; }
     const body = p.querySelector(".tp-body");
     try { const r = f.run(body, arg || ""); if (r && r.catch) r.catch(e => { body.innerHTML = `<div class="term-empty">${esc(e.message || e)}</div>`; }); }
     catch (e) { body.innerHTML = `<div class="term-empty">${esc(e.message || e)}</div>`; }

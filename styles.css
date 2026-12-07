@@ -1220,6 +1220,7 @@ tr.held td.tk-cell,tr.held:hover td,tr.held.sel td{opacity:1}
   white-space:nowrap;overflow:hidden}
 .tp-n{background:#333;color:#fff;padding:0 6px;font-weight:700}.term-panel.focus .tp-n{background:var(--t-amber);color:#000}
 .tp-code{color:var(--t-amber);font-weight:800}.tp-title{color:var(--t-dim);overflow:hidden;text-overflow:ellipsis;flex:1}
+.tp-tkf{margin:0 4px}.tp-tk{width:96px;background:#0a0c0f;border:1px solid var(--t-line,#2a2f36);color:var(--t-amber);font:inherit;font-weight:700;padding:1px 6px;text-transform:uppercase}.tp-tk:focus{outline:1px solid var(--t-amber)}
 .tp-max{background:none;border:0;color:var(--t-dim);cursor:pointer;font-size:15px}.tp-max:hover{color:var(--t-amber)}
 .tp-body{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;overflow:hidden}
 .term-tv{flex:1;min-height:0;height:100%}.term-tv .tradingview-widget-container__widget{height:100%}
