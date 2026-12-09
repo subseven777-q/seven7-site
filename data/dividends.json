@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-08 19:09",
+  "generated": "2026-12-09 19:10",
   "data_through": "2026-12-08",
   "markets": {
     "BR": {
@@ -29,7 +29,7 @@
         {
           "key": "riskfree",
           "label": "CDI",
-          "ret": 66.9
+          "ret": 67.0
         }
       ],
       "salary_by_year": {
@@ -119,11 +119,11 @@
         "years": 10,
         "fscore": {
           "n": 5,
-          "total_return_drip_pct": 113.3,
-          "total_return_income_pct": 107.7,
-          "yield_on_cost_pct": 4.4,
-          "current_yield_pct": 2.25,
-          "annual_income_per_100k": 4419.0
+          "total_return_drip_pct": 121.2,
+          "total_return_income_pct": 114.6,
+          "yield_on_cost_pct": 4.2,
+          "current_yield_pct": 2.09,
+          "annual_income_per_100k": 4250.0
         },
         "magic": {
           "n": 5,
