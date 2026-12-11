@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-09 19:10",
+  "generated": "2026-12-11 19:15",
   "data_through": "2026-12-08",
   "markets": {
     "BR": {
@@ -9,8 +9,8 @@
       "years": 10,
       "headline": {
         "yield_on_cost_pct": 10.16,
-        "total_return_drip_pct": 116.3,
-        "total_return_income_pct": 93.7,
+        "total_return_drip_pct": 116.0,
+        "total_return_income_pct": 93.5,
         "div_collected_pct": 45.1,
         "annual_income_per_100k": 10158.0,
         "invested_base": 822000.0
@@ -29,7 +29,7 @@
         {
           "key": "riskfree",
           "label": "CDI",
-          "ret": 67.0
+          "ret": 67.2
         }
       ],
       "salary_by_year": {
@@ -66,11 +66,11 @@
         },
         "cons": {
           "n": 5,
-          "total_return_drip_pct": 106.7,
-          "total_return_income_pct": 80.8,
-          "yield_on_cost_pct": 10.6,
-          "current_yield_pct": 8.27,
-          "annual_income_per_100k": 10650.0
+          "total_return_drip_pct": 138.2,
+          "total_return_income_pct": 103.0,
+          "yield_on_cost_pct": 13.1,
+          "current_yield_pct": 8.72,
+          "annual_income_per_100k": 13089.0
         }
       }
     },
