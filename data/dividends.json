@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-11 19:15",
-  "data_through": "2026-12-08",
+  "generated": "2026-12-12 19:08",
+  "data_through": "2026-12-11",
   "markets": {
     "BR": {
       "code": "BR",
@@ -8,41 +8,41 @@
       "currency": "R$",
       "years": 10,
       "headline": {
-        "yield_on_cost_pct": 10.16,
-        "total_return_drip_pct": 116.0,
-        "total_return_income_pct": 93.5,
-        "div_collected_pct": 45.1,
-        "annual_income_per_100k": 10158.0,
+        "yield_on_cost_pct": 9.61,
+        "total_return_drip_pct": 112.4,
+        "total_return_income_pct": 91.1,
+        "div_collected_pct": 45.0,
+        "annual_income_per_100k": 9612.0,
         "invested_base": 822000.0
       },
       "benchmarks": [
         {
           "key": "index",
           "label": "BOVA11",
-          "ret": 59.9
+          "ret": 57.4
         },
         {
           "key": "divetf",
           "label": "DIVO11",
-          "ret": 81.9
+          "ret": 79.8
         },
         {
           "key": "riskfree",
           "label": "CDI",
-          "ret": 67.2
+          "ret": null
         }
       ],
       "salary_by_year": {
-        "2016": 7.38,
-        "2017": 2148.94,
-        "2018": 10252.87,
-        "2019": 14043.2,
-        "2020": 17125.9,
-        "2021": 46003.87,
-        "2022": 52998.36,
-        "2023": 47552.84,
-        "2024": 50073.31,
-        "2025": 77859.79
+        "2016": 7.52,
+        "2017": 2113.26,
+        "2018": 10197.47,
+        "2019": 13945.83,
+        "2020": 17068.49,
+        "2021": 45918.81,
+        "2022": 52836.57,
+        "2023": 47374.57,
+        "2024": 49870.58,
+        "2025": 77768.42
       },
       "core_count": 21,
       "formula_baskets": {
@@ -50,27 +50,27 @@
         "years": 10,
         "fscore": {
           "n": 5,
-          "total_return_drip_pct": 127.5,
-          "total_return_income_pct": 103.6,
+          "total_return_drip_pct": 125.2,
+          "total_return_income_pct": 102.1,
           "yield_on_cost_pct": 8.1,
-          "current_yield_pct": 4.99,
-          "annual_income_per_100k": 8079.0
+          "current_yield_pct": 5.04,
+          "annual_income_per_100k": 8102.0
         },
         "magic": {
           "n": 5,
-          "total_return_drip_pct": 194.9,
-          "total_return_income_pct": 157.7,
-          "yield_on_cost_pct": 11.4,
-          "current_yield_pct": 5.46,
-          "annual_income_per_100k": 11424.0
+          "total_return_drip_pct": 193.3,
+          "total_return_income_pct": 156.6,
+          "yield_on_cost_pct": 10.2,
+          "current_yield_pct": 4.88,
+          "annual_income_per_100k": 10171.0
         },
         "cons": {
           "n": 5,
-          "total_return_drip_pct": 138.2,
-          "total_return_income_pct": 103.0,
+          "total_return_drip_pct": 136.1,
+          "total_return_income_pct": 101.7,
           "yield_on_cost_pct": 13.1,
-          "current_yield_pct": 8.72,
-          "annual_income_per_100k": 13089.0
+          "current_yield_pct": 8.79,
+          "annual_income_per_100k": 13088.0
         }
       }
     },
@@ -80,28 +80,28 @@
       "currency": "$",
       "years": 10,
       "headline": {
-        "yield_on_cost_pct": 4.81,
-        "total_return_drip_pct": 104.6,
-        "total_return_income_pct": 93.5,
-        "div_collected_pct": 17.6,
-        "annual_income_per_100k": 4814.0,
-        "invested_base": 863000.0
+        "yield_on_cost_pct": 4.83,
+        "total_return_drip_pct": 97.9,
+        "total_return_income_pct": 87.8,
+        "div_collected_pct": 17.5,
+        "annual_income_per_100k": 4826.0,
+        "invested_base": 866000.0
       },
       "benchmarks": [
         {
           "key": "index",
           "label": "S&P 500",
-          "ret": 76.5
+          "ret": 71.8
         },
         {
           "key": "divetf",
           "label": "SCHD",
-          "ret": 68.5
+          "ret": 62.9
         },
         {
           "key": "riskfree",
           "label": "US T-bills",
-          "ret": 12.9
+          "ret": 13.2
         }
       ],
       "salary_by_year": {
@@ -119,26 +119,26 @@
         "years": 10,
         "fscore": {
           "n": 5,
-          "total_return_drip_pct": 121.2,
-          "total_return_income_pct": 114.6,
-          "yield_on_cost_pct": 4.2,
-          "current_yield_pct": 2.09,
-          "annual_income_per_100k": 4250.0
+          "total_return_drip_pct": 114.6,
+          "total_return_income_pct": 108.6,
+          "yield_on_cost_pct": 4.3,
+          "current_yield_pct": 2.2,
+          "annual_income_per_100k": 4322.0
         },
         "magic": {
           "n": 5,
-          "total_return_drip_pct": 70.1,
-          "total_return_income_pct": 62.0,
-          "yield_on_cost_pct": 4.2,
-          "current_yield_pct": 2.85,
-          "annual_income_per_100k": 4211.0
+          "total_return_drip_pct": 64.9,
+          "total_return_income_pct": 57.6,
+          "yield_on_cost_pct": 4.3,
+          "current_yield_pct": 2.98,
+          "annual_income_per_100k": 4265.0
         },
         "cons": {
           "n": 5,
-          "total_return_drip_pct": 100.4,
-          "total_return_income_pct": 81.3,
+          "total_return_drip_pct": 91.7,
+          "total_return_income_pct": 74.6,
           "yield_on_cost_pct": 6.9,
-          "current_yield_pct": 4.45,
+          "current_yield_pct": 4.65,
           "annual_income_per_100k": 6851.0
         }
       }
