@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-17 19:07",
+  "generated": "2026-12-18 19:09",
   "data_through": "2026-12-15",
   "markets": {
     "BR": {
@@ -8,11 +8,11 @@
       "currency": "R$",
       "years": 10,
       "headline": {
-        "yield_on_cost_pct": 9.92,
-        "total_return_drip_pct": 108.7,
-        "total_return_income_pct": 88.5,
-        "div_collected_pct": 44.8,
-        "annual_income_per_100k": 9918.0,
+        "yield_on_cost_pct": 10.14,
+        "total_return_drip_pct": 108.9,
+        "total_return_income_pct": 88.6,
+        "div_collected_pct": 44.9,
+        "annual_income_per_100k": 10139.0,
         "invested_base": 823000.0
       },
       "benchmarks": [
@@ -29,7 +29,7 @@
         {
           "key": "riskfree",
           "label": "CDI",
-          "ret": 67.1
+          "ret": 67.2
         }
       ],
       "salary_by_year": {
@@ -41,7 +41,7 @@
         "2022": 52748.69,
         "2023": 47268.11,
         "2024": 49754.4,
-        "2025": 77636.29
+        "2025": 77654.37
       },
       "core_count": 21,
       "formula_baskets": {
@@ -49,19 +49,19 @@
         "years": 10,
         "fscore": {
           "n": 5,
-          "total_return_drip_pct": 121.9,
-          "total_return_income_pct": 99.9,
-          "yield_on_cost_pct": 8.1,
-          "current_yield_pct": 5.11,
-          "annual_income_per_100k": 8102.0
+          "total_return_drip_pct": 123.0,
+          "total_return_income_pct": 100.5,
+          "yield_on_cost_pct": 8.8,
+          "current_yield_pct": 5.54,
+          "annual_income_per_100k": 8777.0
         },
         "magic": {
           "n": 5,
-          "total_return_drip_pct": 192.3,
-          "total_return_income_pct": 155.5,
-          "yield_on_cost_pct": 12.1,
-          "current_yield_pct": 5.85,
-          "annual_income_per_100k": 12101.0
+          "total_return_drip_pct": 142.5,
+          "total_return_income_pct": 113.3,
+          "yield_on_cost_pct": 13.0,
+          "current_yield_pct": 7.71,
+          "annual_income_per_100k": 12990.0
         },
         "cons": {
           "n": 5,
