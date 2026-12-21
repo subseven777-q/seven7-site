@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-20 19:07",
+  "generated": "2026-12-21 19:07",
   "data_through": "2026-12-18",
   "markets": {
     "BR": {
@@ -29,7 +29,7 @@
         {
           "key": "riskfree",
           "label": "CDI",
-          "ret": 66.9
+          "ret": 67.0
         }
       ],
       "salary_by_year": {
