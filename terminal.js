@@ -547,6 +547,90 @@
       <p class="term-foot">${tx("Modelo baseado na construção de Roman Paolucci (Quant Guild), com filtro em escala logarítmica, sem reiniciar as probabilidades a cada calibração, e correção de sazonalidade no intradiário.", "Model based on Roman Paolucci's build (Quant Guild), with a log-scale filter, no probability reset at each calibration, and an intraday seasonality fix.")}</p></div>`;
   }
 
+
+  // ---------------- ESTRATÉGIAS Seven7 (dados públicos: metrics, dividends, performance, ia_publico) ----------------
+  const ST = {};
+  async function stLoad() {
+    const get = async f => { if (ST[f]) return ST[f]; try { const r = await fetch(`data/${f}.json?t=${Math.floor(Date.now() / 3600000)}`); if (r.ok) ST[f] = await r.json(); } catch (e) { /* sem rede */ } return ST[f] || null; };
+    const [m, d, i] = await Promise.all([get("metrics"), get("dividends"), get("ia_publico")]); return { m, d, i };
+  }
+  const mk = a => ((a || "").toUpperCase().includes("BR") ? "BR" : (a || "").toUpperCase().includes("GL") ? "GL" : "US");
+  function curva(pts, series, h = 150) {                  // linhas simples em SVG: series = [{k, cor, nome}]
+    if (!pts || pts.length < 2) return "";
+    const W = 560, H = h, n = pts.length, vals = [];
+    series.forEach(s => pts.forEach(p => { const v = p[s.k]; if (v != null && isFinite(v)) vals.push(v); }));
+    const lo = Math.min(...vals), hi = Math.max(...vals), y = v => H - 6 - (v - lo) / ((hi - lo) || 1) * (H - 14), x = j => j / (n - 1) * W;
+    const path = k => pts.map((p, j) => p[k] == null ? "" : `${j ? "L" : "M"}${x(j).toFixed(1)},${y(p[k]).toFixed(1)}`).join("");
+    return `<svg class="st-curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img">${series.map(s => `<path d="${path(s.k)}" fill="none" stroke="${s.cor}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`).join("")}</svg>
+      <div class="st-leg">${series.map(s => `<span><i style="background:${s.cor}"></i>${esc(s.nome)}</span>`).join("")}<span class="term-dim">${esc(pts[0].d)} → ${esc(pts[n - 1].d)}</span></div>`;
+  }
+  const kpi = (l, v, c) => `<div class="st-k"><small>${l}</small><b class="${c || ""}">${v}</b></div>`;
+  const stFoot = () => `<p class="term-foot">${tx("Resultados de backtest com custos e regras fixas; o histórico ao vivo começa na data de lançamento de cada estratégia. Passado não garante futuro. Não é recomendação de investimento.",
+    "Backtest results with costs and fixed rules; the live record starts at each strategy's launch date. Past results do not guarantee the future. Not investment advice.")}</p>`;
+  async function stratFn(host) {
+    const { m, d, i } = await stLoad(); if (!m) { host.innerHTML = `<div class="term-empty">${tx("Sem dados das estratégias agora.", "No strategy data right now.")}</div>`; return; }
+    const B = m.books || {}, row = (cmd, nome, mer, a, b, c, dd) => `<tr><td><a class="term-tk" data-go="${cmd}">${cmd}</a></td><td>${nome}<br><small class="term-dim">${mer}</small></td><td class="num">${a}</td><td class="num">${b}</td><td class="num">${c}</td><td class="num">${dd}</td></tr>`;
+    const h = x => x && x.headline || {};
+    const ia = k => i && i.livros && i.livros[k] && i.livros[k].metricas;
+    host.innerHTML = `<div class="term-scroll"><p class="term-hint">${tx("Todas as estratégias Seven7 num lugar. Clique no código para abrir o detalhe. Regras fixas, nenhuma decisão no improviso.", "Every Seven7 strategy in one place. Click a code to open the detail. Fixed rules, no improvised decisions.")}</p>
+      <table class="term-table"><thead><tr><th>${tx("Função", "Function")}</th><th>${tx("Estratégia", "Strategy")}</th><th class="num">${tx("Ret. a.a.", "CAGR")}</th><th class="num">Sharpe</th><th class="num">Vol</th><th class="num">${tx("Queda máx.", "Max DD")}</th></tr></thead><tbody>
+      ${["US", "BR"].filter(k => B[k]).map(k => row(`M3 ${k}`, `Markov 3 · ${k === "BR" ? tx("ações Brasil", "Brazil stocks") : tx("ações EUA", "US stocks")}`, esc(B[k].label || ""), pct(h(B[k]).cagr), nf(h(B[k]).sharpe), nf(h(B[k]).ann_vol, 1) + "%", "-" + nf(Math.abs(h(B[k]).max_dd), 1) + "%")).join("")}
+      ${m.combined ? row("M3 GL", tx("Markov 3 · global 50/50", "Markov 3 · global 50/50"), "US + BR", pct(h(m.combined).cagr), nf(h(m.combined).sharpe), nf(h(m.combined).ann_vol, 1) + "%", "-" + nf(Math.abs(h(m.combined).max_dd), 1) + "%") : ""}
+      ${d && d.markets ? ["BR", "US"].filter(k => d.markets[k]).map(k => { const x = d.markets[k].headline || {}; return row(`DIV ${k}`, tx("Carteira de Dividendos", "Dividend portfolio") + ` · ${k}`, tx(`renda de ${nf(x.yield_on_cost_pct, 1)}% ao ano sobre o custo`, `${nf(x.yield_on_cost_pct, 1)}% yearly income on cost`), tx(`${pct(x.total_return_drip_pct, 0)} em ${d.markets[k].years} a`, `${pct(x.total_return_drip_pct, 0)} in ${d.markets[k].years} y`), "—", "—", "—"); }).join("") : ""}
+      ${["hedge", "hedge_br"].filter(k => m[k]).map(k => { const x = m[k]; return row(`HDG ${k === "hedge" ? "US" : "BR"}`, tx("Sinal de Hedge", "Hedge signal") + ` · ${k === "hedge" ? "US" : "BR"}`, tx(`queda máx. ${nf(x.unhedged.max_dd, 1)}% → ${nf(x.hedged.max_dd, 1)}% com proteção`, `max DD ${nf(x.unhedged.max_dd, 1)}% → ${nf(x.hedged.max_dd, 1)}% hedged`), pct(x.hedged.cagr), nf(x.hedged.sharpe), nf(x.hedged.ann_vol, 1) + "%", "-" + nf(Math.abs(x.hedged.max_dd), 1) + "%"); }).join("")}
+      ${["US", "BR"].filter(k => ia(k)).map(k => { const x = ia(k); return row(`IA ${k}`, tx("Carteira de IA", "AI portfolio") + ` · ${k}`, tx(`ao vivo desde ${i.livros[k].inicio}`, `live since ${i.livros[k].inicio}`), tx(`${pct(x.retorno_pct)} no período`, `${pct(x.retorno_pct)} to date`), "—", "—", nf(x.max_dd_pct, 1) + "%"); }).join("")}
+      <tr><td><a class="term-tk" href="members.html">${tx("OPÇÕES", "OPTIONS")}</a></td><td>${tx("Covered call sobre as posições", "Covered call on the positions")}<br><small class="term-dim">${tx("ferramenta da área de membros", "members-area tool")}</small></td><td class="num term-dim" colspan="4">${tx("simulação na área de membros", "simulation in the members area")}</td></tr>
+      </tbody></table>
+      <div class="term-foot"><a class="term-tk" data-go="SIG BR">SIG BR</a> · <a class="term-tk" data-go="SIG US">SIG US</a> ${tx("— sinais de hoje do seu plano.", "— today's signals for your plan.")} <a href="plans.html">${tx("Planos", "Plans")} →</a></div>${stFoot()}</div>`;
+  }
+  async function m3Fn(host, a) {
+    const { m } = await stLoad(), k = mk(a), b = k === "GL" ? m && m.combined : m && m.books && m.books[k];
+    if (!b) { host.innerHTML = `<div class="term-empty">${tx("Sem dados do Markov 3.", "No Markov 3 data.")}</div>`; return; }
+    const H = b.headline || {}, tr = b.track_record || {}, mr = b.monthly_returns;
+    let anos = "";
+    if (mr && mr.years) anos = `<div class="term-sub">${tx("Retorno por ano", "Return by year")}</div><table class="term-table"><tbody><tr>${mr.years.map((y, j) => { const v = mr.table[j].reduce((acc, r) => acc * (1 + r / 100), 1) * 100 - 100; return `<td class="num"><small class="term-dim">${y}</small><br><span class="${cls(v)}">${pct(v, 1)}</span></td>`; }).join("")}</tr></tbody></table>`;
+    host.innerHTML = `<div class="term-scroll"><div class="term-sub">Markov 3 · ${esc(b.label || k)}${b.period ? ` <small class="term-dim">${esc(b.period.start)} → ${esc(b.period.end)}</small>` : ""}</div>
+      <div class="st-kpis">${kpi(tx("Ret. a.a.", "CAGR"), pct(H.cagr), cls(H.cagr))}${kpi("Sharpe", nf(H.sharpe))}${kpi(tx("Volatilidade", "Volatility"), nf(H.ann_vol, 1) + "%")}${kpi(tx("Queda máx.", "Max DD"), "-" + nf(Math.abs(H.max_dd), 1) + "%", "dn")}
+        ${H.beta_mkt != null ? kpi(tx("Beta ao mercado", "Market beta"), nf(H.beta_mkt)) : ""}${tr.win_rate != null ? kpi(tx("Acerto", "Win rate"), nf(tr.win_rate, 1) + "%") : ""}${tr.total_trades ? kpi(tx("Operações", "Trades"), nf(tr.total_trades, 0)) : ""}</div>
+      ${curva(b.equity_curve, [{ k: "e", cor: "var(--t-amber)", nome: "Markov 3" }].concat(b.equity_curve && b.equity_curve[0] && b.equity_curve[0].b != null ? [{ k: "b", cor: "var(--t-dim)", nome: tx("Índice", "Index") }] : []))}
+      ${anos}<p class="term-hint">${tx("Cadeia de Markov de 3 estados sobre a amplitude semanal de cada ação; compra quando o estado e a tendência estão a favor, com saídas fixas. ", "3-state Markov chain on each stock's weekly range; buys when state and trend agree, with fixed exits. ")}<a class="term-tk" data-go="SIG ${k === "GL" ? "US" : k}">SIG ${k === "GL" ? "US" : k}</a> · <a href="performance.html">${tx("histórico completo", "full record")} →</a></p>${stFoot()}</div>`;
+  }
+  async function divFn(host, a) {
+    const { d } = await stLoad(), k = mk(a) === "US" ? "US" : "BR", x = d && d.markets && d.markets[k];
+    if (!x) { host.innerHTML = `<div class="term-empty">${tx("Sem dados de dividendos.", "No dividend data.")}</div>`; return; }
+    const H = x.headline || {}, sal = Object.entries(x.salary_by_year || {}), mx = Math.max(...sal.map(([, v]) => v || 0), 1);
+    host.innerHTML = `<div class="term-scroll"><div class="term-sub">${tx("Carteira de Dividendos", "Dividend portfolio")} · ${k} <small class="term-dim">${x.years} ${tx("anos", "years")}</small></div>
+      <div class="st-kpis">${kpi(tx("Renda sobre o custo", "Yield on cost"), nf(H.yield_on_cost_pct, 2) + "%", "up")}${kpi(tx("Retorno reinvestindo", "Return reinvested"), pct(H.total_return_drip_pct, 0), cls(H.total_return_drip_pct))}${kpi(tx("Retorno sacando a renda", "Return taking income"), pct(H.total_return_income_pct, 0))}${kpi(tx(`Renda/ano por ${x.currency} 100 mil`, `Income/yr per ${x.currency}100k`), x.currency + " " + nf(H.annual_income_per_100k, 0))}</div>
+      <div class="term-sub">${tx("Dividendos recebidos por ano", "Dividends received per year")}</div>
+      <div class="st-bars">${sal.map(([y, v]) => `<div title="${y}: ${x.currency} ${nf(v, 0)}"><i style="height:${Math.max(2, v / mx * 100)}%"></i><small>${y.slice(2)}</small></div>`).join("")}</div>
+      <table class="term-table"><thead><tr><th>${tx("Comparação no período", "Comparison over the period")}</th><th class="num">${tx("Retorno", "Return")}</th></tr></thead><tbody>
+      <tr><td>${tx("Carteira (reinvestindo)", "Portfolio (reinvested)")}</td><td class="num up">${pct(H.total_return_drip_pct, 1)}</td></tr>
+      ${(x.benchmarks || []).map(b => `<tr><td>${esc(b.label)}</td><td class="num">${b.ret == null ? "—" : pct(b.ret, 1)}</td></tr>`).join("")}</tbody></table>
+      <p class="term-hint"><a href="dividends.html">${tx("Carteira completa e regras", "Full portfolio and rules")} →</a></p>${stFoot()}</div>`;
+  }
+  async function hdgFn(host, a) {
+    const { m } = await stLoad(), k = mk(a) === "BR" ? "BR" : "US", x = m && m[k === "BR" ? "hedge_br" : "hedge"];
+    if (!x) { host.innerHTML = `<div class="term-empty">${tx("Sem dados do hedge.", "No hedge data.")}</div>`; return; }
+    const r = (l, a1, b1, inv) => `<tr><td>${l}</td><td class="num">${a1}</td><td class="num ${inv ? "" : ""}">${b1}</td></tr>`;
+    host.innerHTML = `<div class="term-scroll"><div class="term-sub">${tx("Sinal de Hedge", "Hedge signal")} · ${k} <small class="term-dim">${esc(x.period.start)} → ${esc(x.period.end)}</small></div>
+      <p class="term-hint">${tx(`Um ativo de proteção descorrelacionado (correlação ${nf(x.corr_to_equity, 2)} com as ações) com ${x.base_weight}% da carteira em dias normais e ${x.stress_weight}% quando o regime de mercado entra em estresse (veja <a class="term-tk" data-go="REG">REG</a>).`,
+        `An uncorrelated hedge asset (correlation ${nf(x.corr_to_equity, 2)} to equities) at ${x.base_weight}% of the portfolio on normal days and ${x.stress_weight}% when the market regime turns to stress (see <a class="term-tk" data-go="REG">REG</a>).`)}</p>
+      <table class="term-table"><thead><tr><th></th><th class="num">${tx("Sem proteção", "Unhedged")}</th><th class="num">${tx("Com proteção", "Hedged")}</th></tr></thead><tbody>
+      ${r(tx("Ret. a.a.", "CAGR"), pct(x.unhedged.cagr), pct(x.hedged.cagr))}${r("Sharpe", nf(x.unhedged.sharpe), nf(x.hedged.sharpe))}
+      ${r(tx("Volatilidade", "Volatility"), nf(x.unhedged.ann_vol, 1) + "%", nf(x.hedged.ann_vol, 1) + "%")}${r(tx("Queda máx.", "Max DD"), "-" + nf(x.unhedged.max_dd, 1) + "%", "-" + nf(x.hedged.max_dd, 1) + "%")}
+      ${r(tx("Pior ano", "Worst year"), pct(x.unhedged.worst_year, 1), pct(x.hedged.worst_year, 1))}</tbody></table>
+      ${x.period.years < 3 ? `<p class="term-hint">${tx(`Histórico curto (${nf(x.period.years, 1)} ano): leia como indicação, não como prova.`, `Short history (${nf(x.period.years, 1)} year): read it as an indication, not proof.`)}</p>` : ""}${stFoot()}</div>`;
+  }
+  async function iaFn(host, a) {
+    const { i } = await stLoad(), k = mk(a) === "BR" ? "BR" : "US", L = i && i.livros && i.livros[k];
+    if (!L) { host.innerHTML = `<div class="term-empty">${tx("Sem dados da carteira de IA.", "No AI portfolio data.")}</div>`; return; }
+    const M = L.metricas || {}, c = (L.curva || []).map(p => ({ d: p.d, nav: p.nav / (L.capital || 1) * 100, bench: p.bench, cdi: p.cdi }));
+    host.innerHTML = `<div class="term-scroll"><div class="term-sub">${esc(L.nome)} <small class="term-dim">${tx("desde", "since")} ${esc(L.inicio)} · ${M.pregoes} ${tx("pregões", "sessions")}</small></div>
+      <div class="st-kpis">${kpi(tx("Resultado", "Return"), pct(M.retorno_pct), cls(M.retorno_pct))}${kpi(esc(L.bench_nome), pct(M.bench_pct), cls(M.bench_pct))}${M.cdi_pct != null ? kpi("CDI", pct(M.cdi_pct)) : ""}${kpi(tx("Queda máx.", "Max DD"), nf(M.max_dd_pct, 1) + "%", "dn")}${kpi(tx("Caixa", "Cash"), nf(M.caixa_pct, 1) + "%")}${kpi(tx("Posições", "Positions"), M.n_posicoes)}</div>
+      ${curva(c, [{ k: "nav", cor: "var(--t-amber)", nome: tx("Carteira de IA", "AI portfolio") }, { k: "bench", cor: "var(--t-dim)", nome: L.bench_nome }].concat(L.moeda === "BRL" ? [{ k: "cdi", cor: "var(--t-blue)", nome: "CDI" }] : []), 130)}
+      <p class="term-hint">${esc(L.regras)} ${tx(`Alfa só é medido depois de ${M.min_pregoes_alfa} pregões.`, `Alpha is measured only after ${M.min_pregoes_alfa} sessions.`)} <a href="carteira-ia.html">${tx("Posições, teses e relatos", "Positions, theses and reports")} →</a></p></div>`;
+  }
+
   const FN = {
     HELP: { g: 0, n: ["Ajuda — lista de funções", "Help — function list"], run: h => help(h) },
     WEI: { g: 1, n: ["Bolsas do mundo", "World equity indices"], run: h => quotes(h, [
@@ -600,12 +684,17 @@
     RMAP: { g: 7, a: "BR|US", n: ["Mapa de regimes: o mercado inteiro", "Regime map: the whole market"], run: rmapFn },
     RGI: { g: 7, a: "BR|US", n: ["Regime ao vivo dos índices (barras de 5 min)", "Live index regime (5-min bars)"], run: rgiFn },
     RGD: { g: 7, n: ["Como o modelo de regimes funciona (hipótese e limites)", "How the regime model works (hypothesis and limits)"], run: rgHelp },
+    STRAT: { g: 8, n: ["Todas as estratégias Seven7", "All Seven7 strategies"], run: stratFn },
+    M3: { g: 8, a: "US|BR|GL", n: ["Markov 3: resultado, curva e retorno por ano", "Markov 3: results, curve and yearly returns"], run: m3Fn },
+    DIV: { g: 8, a: "BR|US", n: ["Carteira de Dividendos: renda e retorno", "Dividend portfolio: income and return"], run: divFn },
+    HDG: { g: 8, a: "US|BR", n: ["Sinal de Hedge: com e sem proteção", "Hedge signal: hedged vs unhedged"], run: hdgFn },
+    IA: { g: 8, a: "US|BR", n: ["Carteiras de IA ao vivo", "Live AI portfolios"], run: iaFn },
   };
-  const GROUPS = [["Geral", "General"], ["Mercados", "Markets"], ["Notícias e agenda", "News & calendar"], ["Juros e macro", "Rates & macro"], ["Ativo (digite o código antes)", "Security (type the ticker first)"], ["Seven7", "Seven7"], ["Seu portfólio — quant", "Your portfolio — quant"], ["Regimes de volatilidade", "Volatility regimes"]];
+  const GROUPS = [["Geral", "General"], ["Mercados", "Markets"], ["Notícias e agenda", "News & calendar"], ["Juros e macro", "Rates & macro"], ["Ativo (digite o código antes)", "Security (type the ticker first)"], ["Seven7", "Seven7"], ["Seu portfólio — quant", "Your portfolio — quant"], ["Regimes de volatilidade", "Volatility regimes"], ["Estratégias Seven7", "Seven7 strategies"]];
   function help(host) {
     host.innerHTML = `<div class="term-scroll"><p class="term-hint">${tx("Comece pela sua carteira: <b>PHLT</b> (nota e exames), <b>PRSK</b> (quem carrega o risco), <b>OPT</b> (pesos sugeridos), <b>REG</b> (regime do mercado), <b>RMAP</b> e <b>PETR4 RGM</b> (regimes de volatilidade). Para o mercado: <b>PETR4 GP</b>, <b>AAPL FA</b>, <b>TOP</b>, <b>ECO BR</b>. Um ativo sozinho abre o gráfico. Atalhos: <b>/</b> foca a barra · <b>Alt+1…4</b> escolhe o painel · <b>Esc</b> sai.",
       "Start with your portfolio: <b>PHLT</b> (score and tests), <b>PRSK</b> (who carries the risk), <b>OPT</b> (suggested weights), <b>REG</b> (market regime), <b>RMAP</b> and <b>PETR4 RGM</b> (volatility regimes). For markets: <b>PETR4 GP</b>, <b>AAPL FA</b>, <b>TOP</b>, <b>ECO BR</b>. A ticker alone opens the chart. Keys: <b>/</b> command bar · <b>Alt+1…4</b> pick panel · <b>Esc</b> leave.")}</p>
-      ${[6, 7, 5, 0, 1, 2, 3, 4].map(gi => [GROUPS[gi], gi]).map(([g, gi]) => `<div class="term-sub">${tx(g[0], g[1])}</div><table class="term-table term-help"><tbody>${Object.entries(FN).filter(([, f]) => f.g === gi)
+      ${[8, 6, 7, 5, 0, 1, 2, 3, 4].map(gi => [GROUPS[gi], gi]).map(([g, gi]) => `<div class="term-sub">${tx(g[0], g[1])}</div><table class="term-table term-help"><tbody>${Object.entries(FN).filter(([, f]) => f.g === gi)
         .map(([k, f]) => `<tr><td><a class="term-tk" data-go="${f.t ? "PETR4 " : ""}${k}">${k}</a></td><td>${tx(f.n[0], f.n[1])}</td><td class="term-dim">${f.t ? tx("&lt;ativo&gt; ", "&lt;ticker&gt; ") + k : k + (f.a ? " [" + f.a + "]" : "")}</td></tr>`).join("")}</tbody></table>`).join("")}
       <p class="term-foot">${tx("Limitações: cotações com atraso (B3 15 min; EUA conforme a fonte), notícias como manchete + link para o veículo, sem chat nem envio de ordens. Bolsa inteira e balanços vêm do TradingView.",
         "Limits: delayed quotes (B3 15 min; US per source), news as headline + link to the outlet, no chat or order entry. Whole-exchange data and financials come from TradingView.")}</p></div>`;
@@ -618,10 +707,11 @@
     ATIVO: [["GP", "PETR4"], ["DES", "PETR4"], ["FA", "PETR4"], ["CN", "PETR4"]],
     MACRO: [["BTMM"], ["ECO"], ["GC"], ["FX"]],
     SEVEN7: [["SIG"], ["REG"], ["PORT"], ["MOST"]],
+    ESTRATEGIAS: [["STRAT"], ["M3", "US"], ["DIV", "BR"], ["IA", "BR"]],
     REGIME: [["RGM", "BOVA11"], ["RGM", "SPY"], ["RGI"], ["RMAP", "BR"]],
   };
   let PANELS = null, FOCUS = 0;
-  const OWN = ["TOP", "BRN", "WN", "CB", "BTMM", "GC", "MOST", "SIG", "PORT", "HELP", "PHLT", "PRSK", "PDD", "FRONT", "OPT", "PCOR", "REG", "SECT", "RGM", "RMAP", "RGI", "RGD"];   // painéis com dados Seven7
+  const OWN = ["STRAT", "M3", "DIV", "HDG", "IA", "TOP", "BRN", "WN", "CB", "BTMM", "GC", "MOST", "SIG", "PORT", "HELP", "PHLT", "PRSK", "PDD", "FRONT", "OPT", "PCOR", "REG", "SECT", "RGM", "RMAP", "RGI", "RGD"];   // painéis com dados Seven7
   const ownPanel = ([fn, a]) => OWN.includes(fn) || (fn === "CN" && isB3((a || "").toUpperCase()));
   function save() { LS.set("s7-term2", JSON.stringify({ p: PANELS, f: FOCUS })); }
   function shell() {
@@ -632,7 +722,8 @@
           <button type="submit">GO</button><datalist id="termFns">${Object.keys(FN).map(k => `<option value="${k}">`).join("")}</datalist></form>
         <div class="term-clocks" id="termClocks"></div></div>
       <div class="term-quant" id="termQuant" aria-live="polite"></div>
-      <div class="term-keys"><span class="tk-g">QUANT</span>${["PHLT", "PRSK", "PDD", "OPT", "FRONT", "PCOR", "REG", "SIG", "PORT"].map(k => `<button class="tk-q" data-go="${k}">${k}</button>`).join("")}
+      <div class="term-keys"><span class="tk-g">${tx("ESTRATÉGIAS", "STRATEGIES")}</span>${["STRAT", "M3 US", "M3 BR", "M3 GL", "DIV BR", "DIV US", "HDG US", "HDG BR", "IA US", "IA BR", "SIG"].map(k => `<button class="tk-q" data-go="${k}">${k}</button>`).join("")}
+        <span class="tk-g">QUANT</span>${["PHLT", "PRSK", "PDD", "OPT", "FRONT", "PCOR", "REG", "PORT"].map(k => `<button class="tk-q" data-go="${k}">${k}</button>`).join("")}
         <span class="tk-g">REGIME</span>${["RMAP BR", "RMAP US", "RGI", "BOVA11 RGM", "SPY RGM", "RGD"].map(k => `<button data-go="${k}">${k}</button>`).join("")}
         <span class="tk-g">${tx("MERCADO", "MARKET")}</span>${["SECT BR", "SECT US", "WEI", "TOP", "ECO", "BTMM", "MOST", "HMAP BR", "EQS", "FX", "CMDTY", "HELP"].map(k => `<button data-go="${k}">${k}</button>`).join("")}
         <span class="tk-g">LAYOUT</span>${Object.keys(LAYOUTS).map(k => `<button class="term-lay" data-lay="${k}">${k}</button>`).join("")}</div>
