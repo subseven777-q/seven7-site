@@ -941,7 +941,7 @@
         <header><span class="tp-n">${i + 1}</span><span class="tp-code"></span><span class="tp-title"></span>
         <form class="tp-tkf" hidden><input class="tp-tk" spellcheck="false" autocomplete="off" aria-label="${tx("Trocar ativo (muda todos os painéis ligados)", "Change ticker (updates all linked panels)")}" title="${tx("Trocar ativo: muda todos os painéis do mesmo ativo", "Change ticker: updates every panel on the same ticker")}"></form>
         <a class="tp-tv" hidden target="_blank" rel="noopener" title="${tx("Abrir este ativo no TradingView (nova aba). Se você tem conta lá, vê seu layout e seus dados.", "Open this ticker on TradingView (new tab). If you have an account there, you get your own layout and data.")}">${tx("Abrir no TradingView", "Open in TradingView")} ↗</a>
-        <button class="tp-max" title="${tx("Maximizar", "Maximize")}" aria-label="${tx("Maximizar", "Maximize")}">⤢</button></header><div class="tp-body"></div></section>`).join("")}</div>`;
+        <button class="tp-max" title="${tx("Tela cheia", "Full screen")}" aria-label="${tx("Tela cheia", "Full screen")}">⤢</button></header><div class="tp-body"></div></section>`).join("")}</div>`;
     tv($("#termTape"), "ticker-tape", { symbols: [["BMFBOVESPA:IBOV", "Ibovespa"], ["FOREXCOM:SPXUSD", "S&P 500"], ["FOREXCOM:NSXUSD", "Nasdaq"], ["FX_IDC:USDBRL", "USD/BRL"], ["CAPITALCOM:DXY", "DXY"],
       ["BMFBOVESPA:DI1F2027", "DI jan/27"], ["TVC:UKOIL", "Brent"], ["TVC:GOLD", tx("Ouro", "Gold")], ["BITSTAMP:BTCUSD", "BTC"], ["CAPITALCOM:VIX", "VIX"]].map(([proName, title]) => ({ proName, title })),
       showSymbolLogo: true, displayMode: "adaptive" });
@@ -951,21 +951,28 @@
       e.preventDefault(); const i = +f.closest(".term-panel").dataset.i, v = f.querySelector("input").value.trim().toUpperCase().split(/\s+/)[0];
       if (v && !FN[v]) run(v, i); f.querySelector("input").blur();
     });
+    function tela(p, on) {                               // expandir: o painel ocupa a janela inteira do navegador (Esc ou o botão fecham)
+      ROOT.querySelectorAll(".term-panel.max").forEach(x => { if (x !== p) x.classList.remove("max"); });
+      p.classList.toggle("max", on); ROOT.querySelector("#termGrid").classList.toggle("max", on); document.body.classList.toggle("term-full", on);
+      const b = p.querySelector(".tp-max"), t = on ? tx("Sair da tela cheia (Esc)", "Exit full screen (Esc)") : tx("Tela cheia", "Full screen");
+      b.textContent = on ? "✕" : "⤢"; b.title = t; b.setAttribute("aria-label", t);
+      paint(+p.dataset.i); if (on) b.focus();
+    }
     ROOT.addEventListener("click", e => {
       const go = e.target.closest("[data-go]");
       if (go) {                                          // ativo clicado num painel abre no PRÓXIMO painel; filtros ficam no mesmo
         e.preventDefault(); const p = go.closest(".term-panel");
-        run(go.dataset.go, p ? (go.classList.contains("term-tk") ? (+p.dataset.i + 1) % 4 : +p.dataset.i) : null); return;
+        run(go.dataset.go, p ? (go.classList.contains("term-tk") && !p.classList.contains("max") ? (+p.dataset.i + 1) % 4 : +p.dataset.i) : null); return;
       }
       const lay = e.target.closest("[data-lay]"); if (lay) { PANELS = LAYOUTS[lay.dataset.lay].map(x => x.slice()); FOCUS = 0; paintAll(); save(); return; }
-      const mx = e.target.closest(".tp-max"); if (mx) { const p = mx.closest(".term-panel"); ROOT.querySelector("#termGrid").classList.toggle("max"); p.classList.toggle("max"); paint(+p.dataset.i); return; }
+      const mx = e.target.closest(".tp-max"); if (mx) { const p = mx.closest(".term-panel"); tela(p, !p.classList.contains("max")); return; }
       const pn = e.target.closest(".term-panel"); if (pn) setFocus(+pn.dataset.i);
     });
     document.addEventListener("keydown", e => {
       if (!ROOT || ROOT.hidden) return;
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "");
       if (e.key === "/" && !typing) { e.preventDefault(); inp.focus(); }
-      else if (e.key === "Escape") { inp.blur(); const g = $("#termGrid"); if (g.classList.contains("max")) { g.classList.remove("max"); ROOT.querySelectorAll(".term-panel.max").forEach(p => p.classList.remove("max")); paintAll(); } }
+      else if (e.key === "Escape") { inp.blur(); const p = ROOT.querySelector(".term-panel.max"); if (p) tela(p, false); }
       else if (e.altKey && /^[1-4]$/.test(e.key)) { e.preventDefault(); setFocus(+e.key - 1); }
     });
     clocks(); setInterval(clocks, 1000);
