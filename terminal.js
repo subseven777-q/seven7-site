@@ -709,6 +709,90 @@
     const c = t < .5 ? [[76, 195, 255], [255, 176, 0]] : [[255, 176, 0], [255, 77, 94]], u = t < .5 ? t * 2 : (t - .5) * 2;
     return `rgb(${c[0].map((x, i) => Math.round(x + (c[1][i] - x) * u)).join(",")})`;
   }
+  // escala "magma" (a do matplotlib no vídeo), começando acima do preto para aparecer no fundo escuro
+  const MAGMA = [[.0, [40, 11, 84]], [.25, [101, 26, 128]], [.5, [183, 55, 121]], [.75, [251, 136, 97]], [1, [252, 253, 191]]];
+  function magma(t) {
+    t = Math.max(0, Math.min(1, t)); let k = 0; while (k < MAGMA.length - 2 && t > MAGMA[k + 1][0]) k++;
+    const [t0, a] = MAGMA[k], [t1, b] = MAGMA[k + 1], u = (t - t0) / (t1 - t0);
+    return a.map((x, i) => Math.round(x + (b[i] - x) * u));
+  }
+  // superfície 3D em canvas: x = strike, y = vencimento, z = vol implícita; arraste para girar
+  function vsSurface(cv, X, G, tip) {
+    const E = X.exps, nx = G.length, ny = E.length, all = E.flatMap(e => e.grade.filter(v => v != null));
+    const zlo = Math.min(...all), zhi = Math.max(...all), zr = (zhi - zlo) || 1;
+    let az = -0.62, el = 0.42, pts = [];
+    const exd = e => `${e.exp.slice(6, 8)}/${e.exp.slice(4, 6)}`;
+    function draw() {
+      const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+      cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+      const ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el), ZH = 1.9;
+      const P0 = (x, y, z) => { const xr = x * ca - y * sa, yr = x * sa + y * ca; return [xr, -z * ce * ZH - yr * se, yr * ce - z * se]; };
+      const cs = []; [-1.15, 1.15].forEach(x => [-1.15, 1.15].forEach(y => [0, 1].forEach(z => cs.push(P0(x, y, z)))));
+      const bx0 = Math.min(...cs.map(p => p[0])), bx1 = Math.max(...cs.map(p => p[0])), by0 = Math.min(...cs.map(p => p[1])), by1 = Math.max(...cs.map(p => p[1]));
+      const ml = 48, mr = 44, mt = 10, mb = 22, sc = Math.min((W - ml - mr) / (bx1 - bx0), (H - mt - mb) / (by1 - by0));
+      const cx = ml + ((W - ml - mr) - (bx1 - bx0) * sc) / 2 - bx0 * sc, cy = mt + ((H - mt - mb) - (by1 - by0) * sc) / 2 - by0 * sc;
+      const P = (x, y, z) => { const q = P0(x, y, z); return [cx + q[0] * sc, cy + q[1] * sc, q[2]]; };
+      const gx = i => i / (nx - 1) * 2 - 1, gy = j => (ny < 2 ? 0 : j / (ny - 1) * 2 - 1), gz = v => (v - zlo) / zr;
+      // chão e paredes do fundo
+      c.lineWidth = 1; c.strokeStyle = "rgba(255,255,255,.09)"; c.fillStyle = "rgba(255,255,255,.025)";
+      const quad = q => { c.beginPath(); q.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fill(); c.stroke(); };
+      const backX = P(1, 0, 0)[2] > P(-1, 0, 0)[2] ? 1 : -1, backY = P(0, 1, 0)[2] > P(0, -1, 0)[2] ? 1 : -1;
+      quad([P(-1, -1, 0), P(1, -1, 0), P(1, 1, 0), P(-1, 1, 0)]);
+      quad([P(backX, -1, 0), P(backX, 1, 0), P(backX, 1, 1), P(backX, -1, 1)]);
+      quad([P(-1, backY, 0), P(1, backY, 0), P(1, backY, 1), P(-1, backY, 1)]);
+      c.beginPath();
+      for (let t = 0; t <= 4; t++) { const z = t / 4; [[P(backX, -1, z), P(backX, 1, z)], [P(-1, backY, z), P(1, backY, z)]].forEach(([a, b]) => { c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); }); }
+      for (let i = 0; i < nx; i += 4) { const a = P(gx(i), -1, 0), b = P(gx(i), 1, 0); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); }
+      for (let j = 0; j < ny; j++) { const a = P(-1, gy(j), 0), b = P(1, gy(j), 0); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); }
+      c.stroke();
+      // faces, do fundo para a frente
+      const faces = [];
+      for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+        const v = [E[j].grade[i], E[j].grade[i + 1], E[j + 1].grade[i + 1], E[j + 1].grade[i]]; if (v.some(x => x == null)) continue;
+        const q = [P(gx(i), gy(j), gz(v[0])), P(gx(i + 1), gy(j), gz(v[1])), P(gx(i + 1), gy(j + 1), gz(v[2])), P(gx(i), gy(j + 1), gz(v[3]))];
+        faces.push({ q, d: q.reduce((s, p) => s + p[2], 0) / 4, t: (v.reduce((s, x) => s + x, 0) / 4 - zlo) / zr });
+      }
+      faces.sort((a, b) => b.d - a.d).forEach(f => { const [r, g, b] = magma(f.t); c.fillStyle = `rgb(${r},${g},${b})`; c.strokeStyle = `rgba(${Math.round(r * .55)},${Math.round(g * .55)},${Math.round(b * .55)},.9)`; c.lineWidth = .6;
+        c.beginPath(); f.q.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fill(); c.stroke(); });
+      // rótulos dos eixos
+      c.fillStyle = "rgba(230,235,240,.75)"; c.font = "10px ui-monospace,Menlo,Consolas,monospace";
+      const frontY = -backY, frontX = -backX;
+      for (let i = 0; i < nx; i += 4) { const p = P(gx(i), frontY * 1.12, 0); c.textAlign = "center"; c.fillText(nf(G[i] * X.spot, 0), p[0], p[1] + 10); }
+      E.forEach((e, j) => { const p = P(frontX * 1.1, gy(j), 0); c.textAlign = frontX > 0 === (ca > 0) ? "left" : "right"; c.fillText(exd(e), p[0], p[1] + 4); });
+      for (let t = 0; t <= 4; t++) { const p = P(backX, frontY, t / 4); c.textAlign = "right"; c.fillText(nf((zlo + t / 4 * zr) * 100, 0) + "%", p[0] - 6, p[1] + 3); }
+      pts = []; E.forEach((e, j) => e.grade.forEach((v, i) => { if (v != null) { const p = P(gx(i), gy(j), gz(v)); pts.push({ x: p[0], y: p[1], e, i, v }); } }));
+    }
+    let drag = null;
+    cv.onpointerdown = e => { drag = [e.clientX, e.clientY, az, el]; cv.setPointerCapture(e.pointerId); };
+    cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+    cv.onpointermove = e => {
+      if (drag) { az = drag[2] + (e.clientX - drag[0]) * 0.01; el = Math.max(0.12, Math.min(1.35, drag[3] + (e.clientY - drag[1]) * 0.008)); draw(); tip.hidden = true; return; }
+      const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+      let b = null, bd = 196; pts.forEach(p => { const d = (p.x - mx) ** 2 + (p.y - my) ** 2; if (d < bd) { bd = d; b = p; } });
+      if (!b) { tip.hidden = true; return; }
+      tip.hidden = false; tip.style.left = b.x + 12 + "px"; tip.style.top = b.y - 8 + "px";
+      tip.innerHTML = `${exd(b.e)} · strike ${nf(G[b.i] * X.spot, 1)} (${nf(G[b.i] * 100, 2)}%)<br><b>${nf(b.v * 100, 1)}%</b> ${tx("vol implícita", "implied vol")}`;
+    };
+    cv.onpointerleave = () => { tip.hidden = true; };
+    draw(); if (window.ResizeObserver) new ResizeObserver(draw).observe(cv);
+  }
+  // fatia de um vencimento: strikes reais da foto, pontos ligados, tracejado no preço
+  function vsSlice(e, spot) {
+    const pt = (e.pontos || []).slice().sort((a, b) => a[0] - b[0]); if (pt.length < 2) return `<div class="term-empty">${tx("Poucos pontos neste vencimento.", "Too few points for this expiry.")}</div>`;
+    const W = 420, H = 300, L = 46, R = 12, T = 14, B = 34, ks = pt.map(p => p[0]), vs = pt.map(p => p[1]);
+    const k0 = Math.min(...ks, spot), k1 = Math.max(...ks, spot), v0 = Math.min(...vs), v1 = Math.max(...vs), pad = (v1 - v0) * 0.08 || 0.01;
+    const x = k => L + (k - k0) / ((k1 - k0) || 1) * (W - L - R), y = v => T + (1 - (v - (v0 - pad)) / ((v1 - v0 + 2 * pad) || 1)) * (H - T - B);
+    const tick = (a, b, n) => { const st = (b - a) / n, m = Math.pow(10, Math.floor(Math.log10(st))), s = [1, 2, 2.5, 5, 10].map(q => q * m).find(q => q >= st) || st, out = []; for (let v = Math.ceil(a / s) * s; v <= b + 1e-9; v += s) out.push(v); return out; };
+    const yt = tick(v0 - pad, v1 + pad, 5), xt = tick(k0, k1, 6);
+    const grid = yt.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="vs-gl"/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${nf(v * 100, 0)}%</text>`).join("")
+      + xt.map(k => `<line x1="${x(k)}" x2="${x(k)}" y1="${T}" y2="${H - B}" class="vs-gl"/><text x="${x(k)}" y="${H - B + 15}" text-anchor="middle">${nf(k, 0)}</text>`).join("");
+    const line = pt.map((p, q) => `${q ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
+    const dots = pt.map(p => `<circle cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="3.2" class="${p[2] === "P" ? "vs-put" : "vs-call"}"><title>${p[2] === "P" ? "Put" : "Call"} ${nf(p[0], 1)}: ${nf(p[1] * 100, 1)}%</title></circle>`).join("");
+    return `<svg class="vs-slice" viewBox="0 0 ${W} ${H}" role="img" aria-label="${tx("Vol implícita por strike", "Implied vol by strike")}">
+      <rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" class="vs-plot"/>${grid}
+      <line x1="${x(spot)}" x2="${x(spot)}" y1="${T}" y2="${H - B}" class="vs-spot"/><text x="${x(spot) + 4}" y="${T + 11}" class="vs-spot-t">${nf(spot, 2)}</text>
+      <path d="${line}" class="vs-ln"/>${dots}<text x="${(W + L) / 2}" y="${H - 4}" text-anchor="middle" class="vs-ax">strike</text></svg>`;
+  }
   async function vsurFn(host, a) {
     if (!VSD || Date.now() - VSD_T > 120000) { try { const r = await fetch(`data/volsup.json?t=${Math.floor(Date.now() / 60000)}`); if (r.ok) { VSD = await r.json(); VSD_T = Date.now(); } } catch (e) { /* sem rede */ } }
     const D = VSD; if (!D || !D.simbolos) { host.innerHTML = `<div class="term-empty">${tx("Sem foto da superfície de volatilidade agora.", "No volatility surface snapshot right now.")}</div>`; return; }
@@ -724,21 +808,21 @@
     const heat = `<table class="vs-heat"><thead><tr><th>${tx("Venc.", "Exp.")}</th>${G.map(m => { const p = Math.round(m * 400) / 4, int = Math.abs(p - Math.round(p)) < 1e-9; return `<th class="${Math.abs(m - 1) < 1e-6 ? "vs-atm" : ""}">${int ? nf(p, 0) + "%" : ""}</th>`; }).join("")}</tr></thead><tbody>
       ${X.exps.map(e => `<tr><td>${exd(e)} <small class="term-dim">${e.dias}d</small></td>${e.grade.map((v, i) => `<td style="background:${vsCor(v, lo, hi)}" title="${exd(e)} · ${nf(G[i] * 100, 2)}%: ${v == null ? "—" : nf(v * 100, 1) + "%"}">${v == null ? "" : nf(v * 100, 0)}</td>`).join("")}</tr>`).join("")}</tbody></table>
       <div class="st-leg"><span>${tx("strike como % do preço atual · células em % de vol implícita anual", "strike as % of current price · cells in % annual implied vol")}</span><span><i style="background:${vsCor(lo, lo, hi)}"></i>${nf(lo * 100, 0)}%</span><span><i style="background:${vsCor(hi, lo, hi)}"></i>${nf(hi * 100, 0)}%</span></div>`;
-    // fatias do skew (uma linha por vencimento, o mais curto em destaque)
-    const W = 560, H = 170, xs = i => i / ((G.length - 1) || 1) * W, ys = v => H - 8 - (v - lo) / ((hi - lo) || 1) * (H - 18);
-    const cores = ["var(--t-amber)", "var(--t-blue)", "#9b8cff", "var(--t-ok)", "var(--t-dim)"];
-    const lin = X.exps.map((e, k) => { let d = "", up = false; e.grade.forEach((v, i) => { if (v == null) { up = false; return; } d += `${up ? "L" : "M"}${xs(i).toFixed(1)},${ys(v).toFixed(1)}`; up = true; }); return `<path d="${d}" fill="none" stroke="${cores[k % 5]}" stroke-width="${k ? 1.3 : 2.6}" vector-effect="non-scaling-stroke"/>`; }).reverse().join("");
-    const ia = G.findIndex(m => Math.abs(m - 1) < 1e-6);
-    const skew = `<svg class="st-curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${tx("Skew por vencimento", "Skew by expiry")}">${ia >= 0 ? `<line x1="${xs(ia)}" x2="${xs(ia)}" y1="0" y2="${H}" stroke="var(--t-line)" stroke-dasharray="3 3"/>` : ""}${lin}</svg>
-      <div class="st-leg">${X.exps.map((e, k) => `<span><i style="background:${cores[k % 5]}"></i>${exd(e)}${k ? "" : " (" + tx("mais curto", "shortest") + ")"}</span>`).join("")}<span class="term-dim">${tx("eixo x: 98% a 102% do preço · tracejado = no dinheiro", "x axis: 98% to 102% of price · dashed = at the money")}</span></div>`;
     const ter = `<table class="term-table"><thead><tr><th>${tx("Vencimento", "Expiry")}</th><th class="num">${tx("Dias", "Days")}</th><th class="num">${tx("IV no dinheiro", "ATM IV")}</th><th class="num">Put 99%</th><th class="num">Call 101%</th><th class="num">Skew 99/101</th></tr></thead><tbody>
       ${X.exps.map(e => `<tr><td>${exd(e)}</td><td class="num">${e.dias}</td><td class="num">${e.atm == null ? "—" : nf(e.atm * 100, 1) + "%"}</td><td class="num">${e.put99 == null ? "—" : nf(e.put99 * 100, 1) + "%"}</td><td class="num">${e.call101 == null ? "—" : nf(e.call101 * 100, 1) + "%"}</td><td class="num ${e.skew > 0 ? "dn" : "up"}">${e.skew == null ? "—" : (e.skew > 0 ? "+" : "") + nf(e.skew * 100, 1) + " pp"}</td></tr>`).join("")}</tbody></table>`;
     const longo = X.exps[X.exps.length - 1], inv = e0.atm != null && longo.atm != null && e0.atm > longo.atm;
     host.innerHTML = `<div class="term-scroll">${aviso}
       <div class="term-tools">${(D.ordem || []).map(k => `<button class="term-chip ${k === s ? "on" : ""}" data-go="VSUR ${k}">${k}</button>`).join("")}</div>
       <div class="st-kpis">${kpi(s, nf(X.spot, 2))}${kpi(tx(`IV no dinheiro · ${exd(e0)}`, `ATM IV · ${exd(e0)}`), e0.atm == null ? "—" : nf(e0.atm * 100, 1) + "%")}${kpi(tx("Skew 99/101", "Skew 99/101"), e0.skew == null ? "—" : (e0.skew > 0 ? "+" : "") + nf(e0.skew * 100, 1) + " pp", e0.skew > 0 ? "dn" : "")}${kpi(tx(`IV no dinheiro · ${exd(longo)}`, `ATM IV · ${exd(longo)}`), longo.atm == null ? "—" : nf(longo.atm * 100, 1) + "%")}${kpi(tx("Estrutura a termo", "Term structure"), inv ? tx("invertida", "inverted") : tx("normal", "normal"), inv ? "dn" : "")}${kpi(tx("Opções na foto", "Options in snapshot"), nf(X.n_pontos, 0))}</div>
-      <div class="term-sub">${tx("Superfície: vol implícita por vencimento e strike", "Surface: implied vol by expiry and strike")}</div>${heat}
-      <div class="term-sub">${tx("Skew de cada vencimento (o sorriso)", "Skew of each expiry (the smile)")}</div>${skew}
+      <div class="vs-stage">
+        <figure class="vs-fig"><figcaption>${tx("Superfície de vol implícita", "Implied volatility surface")} · ${esc(s)} · ${esc(hora)} NY</figcaption>
+          <div class="vs-3d"><canvas aria-label="${tx("Superfície 3D: strike, vencimento e vol implícita", "3D surface: strike, expiry and implied vol")}"></canvas><div class="vs-tip" hidden></div></div>
+          <small class="term-dim">${tx("Arraste para girar · passe o mouse para ler um ponto", "Drag to rotate · hover to read a point")}</small></figure>
+        <figure class="vs-fig"><figcaption>${tx("Sorriso do vencimento", "Smile for expiry")} <span class="vs-exps">${X.exps.map((e, k) => `<button class="term-chip ${k ? "" : "on"}" data-vs-e="${k}">${exd(e)}</button>`).join("")}</span></figcaption>
+          <div class="vs-sl">${vsSlice(e0, X.spot)}</div>
+          <small class="term-dim"><i class="vs-key vs-put"></i>put <i class="vs-key vs-call"></i>call · ${tx("tracejado = preço atual", "dashed = current price")}</small></figure>
+      </div>
+      <div class="term-sub">${tx("Grade numérica: vol implícita por vencimento e strike", "Numeric grid: implied vol by expiry and strike")}</div>${heat}
       <div class="term-sub">${tx("Estrutura a termo", "Term structure")}</div>${ter}
       <div class="term-sub">${tx("Como ler", "How to read it")}</div>
       <ul class="term-list"><li>${tx("Vol implícita é a volatilidade que faz o Black-Scholes reproduzir o preço da opção. A superfície mostra essa vol para cada vencimento e cada strike; abaixo do preço usamos puts, acima calls (as mais negociadas de cada lado), de 98% a 102% do preço.", "Implied vol is the volatility that makes Black-Scholes reproduce the option's price. The surface shows it for each expiry and strike; below the price we use puts, above it calls (the most traded on each side), from 98% to 102% of the price.")}</li>
@@ -746,6 +830,11 @@
         <li>${tx("Estrutura a termo: o normal é a vol subir com o prazo. Vencimento curto mais caro que o longo (invertida) indica estresse ou evento de curto prazo. Junto com o VIX e o regime (", "Term structure: vol normally rises with maturity. A short expiry pricier than the long one (inverted) signals short-term stress or an event. Use it with VIX and the regime (")}<a class="term-tk" data-go="CRED">CRED</a>, <a class="term-tk" data-go="SPY RGM">SPY RGM</a>${tx(") como contexto, nunca sozinho.", ") as context, never alone.")}</li>
         <li>${tx("Grade de 98% a 102% em passos de 0,25%, com interpolação linear só entre strikes existentes (sem extrapolar). Saem da foto: vol fora de 1% a 300%, ponto mais de 50% longe dos vizinhos e opção cujo modelo usou um preço do ativo mais de 1% diferente.", "98% to 102% grid in 0.25% steps, with linear interpolation only between existing strikes (no extrapolation). Removed from the snapshot: vol outside 1% to 300%, points more than 50% away from neighbors, and options whose model used an underlying price more than 1% off.")}</li></ul>
       <p class="term-foot">${tx("Construção de Roman Paolucci (Quant Guild), \"How to Build a Live Volatility Surface in Python (Interactive Brokers)\". Fonte dos dados: Interactive Brokers, atrasados, atualizados a cada 15 minutos no pregão dos EUA. Não é recomendação de investimento.", "Build by Roman Paolucci (Quant Guild), \"How to Build a Live Volatility Surface in Python (Interactive Brokers)\". Data: Interactive Brokers, delayed, refreshed every 15 minutes during US market hours. Not investment advice.")}</p></div>`;
+    vsSurface(host.querySelector(".vs-3d canvas"), X, G, host.querySelector(".vs-tip"));
+    host.querySelectorAll("[data-vs-e]").forEach(b => b.onclick = () => {
+      host.querySelectorAll("[data-vs-e]").forEach(x => x.classList.toggle("on", x === b));
+      host.querySelector(".vs-sl").innerHTML = vsSlice(X.exps[+b.dataset.vsE], X.spot);
+    });
   }
 
   const FN = {
