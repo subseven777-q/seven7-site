@@ -699,6 +699,53 @@
         "Source: Polavarapu, S. (2026), \"Cross-Asset Market Regime Detection Using Hidden Markov Models\", Kroniq Research, v0.7. Independent Seven7 replication, not affiliated with Kroniq. Data: Yahoo (SPY, TLT, GLD, VIX) and FRED (BAA10Y, DGS3MO). Not investment advice.")} <a class="term-tk" data-go="REG">REG</a> · <a class="term-tk" data-go="RGD">RGD</a></p></div>`;
   }
 
+  // ---------------- SUPERFÍCIE DE VOLATILIDADE (VSUR): foto do vol_surface da IBKR (data/volsup.json, ATRASADO) ----------------
+  let VSD = null, VSD_T = 0;
+  function vsCor(v, lo, hi) {                        // azul (vol baixa) → âmbar → vermelho (vol alta)
+    if (v == null) return "#0f1217";
+    const t = Math.max(0, Math.min(1, (v - lo) / ((hi - lo) || 1)));
+    const c = t < .5 ? [[76, 195, 255], [255, 176, 0]] : [[255, 176, 0], [255, 77, 94]], u = t < .5 ? t * 2 : (t - .5) * 2;
+    return `rgb(${c[0].map((x, i) => Math.round(x + (c[1][i] - x) * u)).join(",")})`;
+  }
+  async function vsurFn(host, a) {
+    if (!VSD || Date.now() - VSD_T > 120000) { try { const r = await fetch(`data/volsup.json?t=${Math.floor(Date.now() / 60000)}`); if (r.ok) { VSD = await r.json(); VSD_T = Date.now(); } } catch (e) { /* sem rede */ } }
+    const D = VSD; if (!D || !D.simbolos) { host.innerHTML = `<div class="term-empty">${tx("Sem foto da superfície de volatilidade agora.", "No volatility surface snapshot right now.")}</div>`; return; }
+    const s = (D.ordem || []).includes((a || "").toUpperCase()) ? a.toUpperCase() : (D.ordem || ["SPY"])[0], X = D.simbolos[s], G = D.grade || [];
+    const hora = String(D.foto_ny || "").slice(11, 16), dia = String(D.foto_ny || "").slice(0, 10), hm = +hora.slice(0, 2) * 60 + +hora.slice(3, 5);
+    const preAbertura = hm < 9 * 60 + 45, fechado = hm >= 16 * 60;
+    const exd = e => `${e.exp.slice(6, 8)}/${e.exp.slice(4, 6)}`;
+    const todas = X.exps.flatMap(e => e.grade.filter(v => v != null)), lo = Math.min(...todas), hi = Math.max(...todas);
+    const e0 = X.exps[0];
+    const aviso = `<div class="vs-warn"><b>${tx("Dados atrasados", "Delayed data")}</b> ${tx(`Foto de ${esc(dia)} às ${esc(hora)} (horário de Nova York), com cerca de ${D.atraso_min || 15} minutos de atraso. A vol implícita é a do modelo da Interactive Brokers, não a do meio da oferta de compra e venda. Não use para operar.`, `Snapshot of ${esc(dia)} at ${esc(hora)} New York time, about ${D.atraso_min || 15} minutes delayed. Implied vol is the Interactive Brokers model's, not the bid/ask mid. Do not trade on it.`)}
+      ${preAbertura ? `<br>${tx("Esta foto é de antes da abertura: o modelo usa preços velhos e o vencimento do dia não é confiável.", "This snapshot is from before the open: the model uses stale prices and same-day expiry is unreliable.")}` : ""}${fechado ? `<br>${tx("Mercado fechado: esta é a última foto do pregão.", "Market closed: this is the session's last snapshot.")}` : ""}</div>`;
+    // mapa de calor: vencimento × moneyness
+    const heat = `<table class="vs-heat"><thead><tr><th>${tx("Venc.", "Exp.")}</th>${G.map(m => { const p = Math.round(m * 400) / 4, int = Math.abs(p - Math.round(p)) < 1e-9; return `<th class="${Math.abs(m - 1) < 1e-6 ? "vs-atm" : ""}">${int ? nf(p, 0) + "%" : ""}</th>`; }).join("")}</tr></thead><tbody>
+      ${X.exps.map(e => `<tr><td>${exd(e)} <small class="term-dim">${e.dias}d</small></td>${e.grade.map((v, i) => `<td style="background:${vsCor(v, lo, hi)}" title="${exd(e)} · ${nf(G[i] * 100, 2)}%: ${v == null ? "—" : nf(v * 100, 1) + "%"}">${v == null ? "" : nf(v * 100, 0)}</td>`).join("")}</tr>`).join("")}</tbody></table>
+      <div class="st-leg"><span>${tx("strike como % do preço atual · células em % de vol implícita anual", "strike as % of current price · cells in % annual implied vol")}</span><span><i style="background:${vsCor(lo, lo, hi)}"></i>${nf(lo * 100, 0)}%</span><span><i style="background:${vsCor(hi, lo, hi)}"></i>${nf(hi * 100, 0)}%</span></div>`;
+    // fatias do skew (uma linha por vencimento, o mais curto em destaque)
+    const W = 560, H = 170, xs = i => i / ((G.length - 1) || 1) * W, ys = v => H - 8 - (v - lo) / ((hi - lo) || 1) * (H - 18);
+    const cores = ["var(--t-amber)", "var(--t-blue)", "#9b8cff", "var(--t-ok)", "var(--t-dim)"];
+    const lin = X.exps.map((e, k) => { let d = "", up = false; e.grade.forEach((v, i) => { if (v == null) { up = false; return; } d += `${up ? "L" : "M"}${xs(i).toFixed(1)},${ys(v).toFixed(1)}`; up = true; }); return `<path d="${d}" fill="none" stroke="${cores[k % 5]}" stroke-width="${k ? 1.3 : 2.6}" vector-effect="non-scaling-stroke"/>`; }).reverse().join("");
+    const ia = G.findIndex(m => Math.abs(m - 1) < 1e-6);
+    const skew = `<svg class="st-curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${tx("Skew por vencimento", "Skew by expiry")}">${ia >= 0 ? `<line x1="${xs(ia)}" x2="${xs(ia)}" y1="0" y2="${H}" stroke="var(--t-line)" stroke-dasharray="3 3"/>` : ""}${lin}</svg>
+      <div class="st-leg">${X.exps.map((e, k) => `<span><i style="background:${cores[k % 5]}"></i>${exd(e)}${k ? "" : " (" + tx("mais curto", "shortest") + ")"}</span>`).join("")}<span class="term-dim">${tx("eixo x: 98% a 102% do preço · tracejado = no dinheiro", "x axis: 98% to 102% of price · dashed = at the money")}</span></div>`;
+    const ter = `<table class="term-table"><thead><tr><th>${tx("Vencimento", "Expiry")}</th><th class="num">${tx("Dias", "Days")}</th><th class="num">${tx("IV no dinheiro", "ATM IV")}</th><th class="num">Put 99%</th><th class="num">Call 101%</th><th class="num">Skew 99/101</th></tr></thead><tbody>
+      ${X.exps.map(e => `<tr><td>${exd(e)}</td><td class="num">${e.dias}</td><td class="num">${e.atm == null ? "—" : nf(e.atm * 100, 1) + "%"}</td><td class="num">${e.put99 == null ? "—" : nf(e.put99 * 100, 1) + "%"}</td><td class="num">${e.call101 == null ? "—" : nf(e.call101 * 100, 1) + "%"}</td><td class="num ${e.skew > 0 ? "dn" : "up"}">${e.skew == null ? "—" : (e.skew > 0 ? "+" : "") + nf(e.skew * 100, 1) + " pp"}</td></tr>`).join("")}</tbody></table>`;
+    const longo = X.exps[X.exps.length - 1], inv = e0.atm != null && longo.atm != null && e0.atm > longo.atm;
+    host.innerHTML = `<div class="term-scroll">${aviso}
+      <div class="term-tools">${(D.ordem || []).map(k => `<button class="term-chip ${k === s ? "on" : ""}" data-go="VSUR ${k}">${k}</button>`).join("")}</div>
+      <div class="st-kpis">${kpi(s, nf(X.spot, 2))}${kpi(tx(`IV no dinheiro · ${exd(e0)}`, `ATM IV · ${exd(e0)}`), e0.atm == null ? "—" : nf(e0.atm * 100, 1) + "%")}${kpi(tx("Skew 99/101", "Skew 99/101"), e0.skew == null ? "—" : (e0.skew > 0 ? "+" : "") + nf(e0.skew * 100, 1) + " pp", e0.skew > 0 ? "dn" : "")}${kpi(tx(`IV no dinheiro · ${exd(longo)}`, `ATM IV · ${exd(longo)}`), longo.atm == null ? "—" : nf(longo.atm * 100, 1) + "%")}${kpi(tx("Estrutura a termo", "Term structure"), inv ? tx("invertida", "inverted") : tx("normal", "normal"), inv ? "dn" : "")}${kpi(tx("Opções na foto", "Options in snapshot"), nf(X.n_pontos, 0))}</div>
+      <div class="term-sub">${tx("Superfície: vol implícita por vencimento e strike", "Surface: implied vol by expiry and strike")}</div>${heat}
+      <div class="term-sub">${tx("Skew de cada vencimento (o sorriso)", "Skew of each expiry (the smile)")}</div>${skew}
+      <div class="term-sub">${tx("Estrutura a termo", "Term structure")}</div>${ter}
+      <div class="term-sub">${tx("Como ler", "How to read it")}</div>
+      <ul class="term-list"><li>${tx("Vol implícita é a volatilidade que faz o Black-Scholes reproduzir o preço da opção. A superfície mostra essa vol para cada vencimento e cada strike; abaixo do preço usamos puts, acima calls (as mais negociadas de cada lado), de 98% a 102% do preço.", "Implied vol is the volatility that makes Black-Scholes reproduce the option's price. The surface shows it for each expiry and strike; below the price we use puts, above it calls (the most traded on each side), from 98% to 102% of the price.")}</li>
+        <li>${tx("Skew positivo: a put 1% abaixo do preço custa mais vol que a call 1% acima. O mercado paga mais pela proteção de queda; isso existe desde o crash de 1987 e é o que modelos como vol local (Dupire) e Heston tentam reproduzir. Compare o skew com ele mesmo em outros dias, não com um número fixo.", "Positive skew: the put 1% below the price costs more vol than the call 1% above. The market pays more for downside protection; this has existed since the 1987 crash and is what models like local vol (Dupire) and Heston try to reproduce. Compare skew with itself on other days, not with a fixed number.")}</li>
+        <li>${tx("Estrutura a termo: o normal é a vol subir com o prazo. Vencimento curto mais caro que o longo (invertida) indica estresse ou evento de curto prazo. Junto com o VIX e o regime (", "Term structure: vol normally rises with maturity. A short expiry pricier than the long one (inverted) signals short-term stress or an event. Use it with VIX and the regime (")}<a class="term-tk" data-go="CRED">CRED</a>, <a class="term-tk" data-go="SPY RGM">SPY RGM</a>${tx(") como contexto, nunca sozinho.", ") as context, never alone.")}</li>
+        <li>${tx("Grade de 98% a 102% em passos de 0,25%, com interpolação linear só entre strikes existentes (sem extrapolar). Saem da foto: vol fora de 1% a 300%, ponto mais de 50% longe dos vizinhos e opção cujo modelo usou um preço do ativo mais de 1% diferente.", "98% to 102% grid in 0.25% steps, with linear interpolation only between existing strikes (no extrapolation). Removed from the snapshot: vol outside 1% to 300%, points more than 50% away from neighbors, and options whose model used an underlying price more than 1% off.")}</li></ul>
+      <p class="term-foot">${tx("Construção de Roman Paolucci (Quant Guild), \"How to Build a Live Volatility Surface in Python (Interactive Brokers)\". Fonte dos dados: Interactive Brokers, atrasados, atualizados a cada 15 minutos no pregão dos EUA. Não é recomendação de investimento.", "Build by Roman Paolucci (Quant Guild), \"How to Build a Live Volatility Surface in Python (Interactive Brokers)\". Data: Interactive Brokers, delayed, refreshed every 15 minutes during US market hours. Not investment advice.")}</p></div>`;
+  }
+
   const FN = {
     HELP: { g: 0, n: ["Ajuda — lista de funções", "Help — function list"], run: h => help(h) },
     WEI: { g: 1, n: ["Bolsas do mundo", "World equity indices"], run: h => quotes(h, [
@@ -751,6 +798,7 @@
     RGM: { g: 7, t: 1, n: ["Regime de volatilidade do ativo (Markov oculto)", "Asset volatility regime (hidden Markov)"], run: rgmFn },
     RMAP: { g: 7, a: "BR|US", n: ["Mapa de regimes: o mercado inteiro", "Regime map: the whole market"], run: rmapFn },
     RGI: { g: 7, a: "BR|US", n: ["Regime ao vivo dos índices (barras de 5 min)", "Live index regime (5-min bars)"], run: rgiFn },
+    VSUR: { g: 7, a: "SPY|QQQ", n: ["Superfície de volatilidade implícita (opções, dado atrasado)", "Implied volatility surface (options, delayed data)"], run: vsurFn },
     CRED: { g: 7, a: "1A|3A|TUDO", n: ["Regime de crédito: calma, estresse ou crise (réplica Kroniq)", "Credit regime: calm, stress or crisis (Kroniq replication)"], run: credFn },
     RGD: { g: 7, n: ["Como o modelo de regimes funciona (hipótese e limites)", "How the regime model works (hypothesis and limits)"], run: rgHelp },
     STRAT: { g: 8, n: ["Todas as estratégias Seven7", "All Seven7 strategies"], run: stratFn },
@@ -780,7 +828,7 @@
     REGIME: [["CRED"], ["RGM", "SPY"], ["RGI"], ["RMAP", "BR"]],
   };
   let PANELS = null, FOCUS = 0;
-  const OWN = ["STRAT", "M3", "DIV", "HDG", "IA", "TOP", "BRN", "WN", "CB", "BTMM", "GC", "MOST", "SIG", "PORT", "HELP", "PHLT", "PRSK", "PDD", "FRONT", "OPT", "PCOR", "REG", "SECT", "RGM", "RMAP", "RGI", "RGD", "CRED"];   // painéis com dados Seven7
+  const OWN = ["STRAT", "M3", "DIV", "HDG", "IA", "TOP", "BRN", "WN", "CB", "BTMM", "GC", "MOST", "SIG", "PORT", "HELP", "PHLT", "PRSK", "PDD", "FRONT", "OPT", "PCOR", "REG", "SECT", "RGM", "RMAP", "RGI", "RGD", "CRED", "VSUR"];   // painéis com dados Seven7
   const ownPanel = ([fn, a]) => OWN.includes(fn) || (fn === "CN" && isB3((a || "").toUpperCase()));
   function save() { LS.set("s7-term2", JSON.stringify({ p: PANELS, f: FOCUS })); }
   function shell() {
@@ -793,7 +841,7 @@
       <div class="term-quant" id="termQuant" aria-live="polite"></div>
       <div class="term-keys"><span class="tk-g">${tx("ESTRATÉGIAS", "STRATEGIES")}</span>${["STRAT", "M3 US", "M3 BR", "M3 GL", "DIV BR", "DIV US", "HDG US", "HDG BR", "IA US", "IA BR", "SIG"].map(k => `<button class="tk-q" data-go="${k}">${k}</button>`).join("")}
         <span class="tk-g">QUANT</span>${["PHLT", "PRSK", "PDD", "OPT", "FRONT", "PCOR", "REG", "PORT"].map(k => `<button class="tk-q" data-go="${k}">${k}</button>`).join("")}
-        <span class="tk-g">REGIME</span>${["CRED", "RMAP BR", "RMAP US", "RGI", "BOVA11 RGM", "SPY RGM", "RGD"].map(k => `<button data-go="${k}">${k}</button>`).join("")}
+        <span class="tk-g">REGIME</span>${["CRED", "VSUR", "RMAP BR", "RMAP US", "RGI", "BOVA11 RGM", "SPY RGM", "RGD"].map(k => `<button data-go="${k}">${k}</button>`).join("")}
         <span class="tk-g">${tx("MERCADO", "MARKET")}</span>${["SECT BR", "SECT US", "WEI", "TOP", "ECO", "BTMM", "MOST", "HMAP BR", "EQS", "FX", "CMDTY", "HELP"].map(k => `<button data-go="${k}">${k}</button>`).join("")}
         <span class="tk-g">LAYOUT</span>${Object.keys(LAYOUTS).map(k => `<button class="term-lay" data-lay="${k}">${k}</button>`).join("")}</div>
       <div class="term-tape" id="termTape"></div>

@@ -2173,3 +2173,12 @@ ol.lab-how li .lab-h3::before{content:counter(passo) ". "}
 .cr-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
 .cr-mat td,.cr-mat th{font-size:11px}
 @media (max-width:700px){.cr-top{grid-template-columns:1fr}}
+
+/* Terminal: superfície de volatilidade (VSUR) */
+.vs-warn{border:1px solid var(--t-amber);background:rgba(255,176,0,.08);color:var(--t-ink);padding:8px 10px;margin:2px 0 8px;font-size:12px;line-height:1.45}
+.vs-warn b{color:var(--t-amber);margin-right:6px}
+.vs-heat{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums;table-layout:fixed}
+.vs-heat th{color:var(--t-dim);font-weight:400;padding:3px 0;text-align:center}
+.vs-heat th:first-child,.vs-heat td:first-child{width:78px;text-align:left;background:none;color:var(--t-ink);padding-right:6px}
+.vs-heat td{text-align:center;color:#000;padding:5px 0;border:1px solid #000}
+.vs-heat th.vs-atm{color:var(--t-amber)}
