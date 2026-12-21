@@ -231,7 +231,6 @@
     "nav.perf": { en: "Results", pt: "Resultados" },
     "nav.metrics": { en: "Metrics", pt: "Métricas" },
     "nav.signals": { en: "Live", pt: "Ao vivo" },
-    "nav.lab": { en: "Model lab", pt: "Laboratório" },
     "nav.ia": { en: "AI portfolios", pt: "Carteiras de IA" },
     "nav.dividends": { en: "Dividends", pt: "Dividendos" },
     "nav.members": { en: "Members", pt: "Membros" },
@@ -1210,13 +1209,12 @@
           <a href="index.html#quantificar" data-page="home" style="--tone:var(--c-cyan)">${ic("gauge")}<span data-i18n="nav.quant"></span></a>
           <a href="terminal.html" data-page="terminal" style="--tone:var(--c-amber)">${ic("pulse")}<span data-i18n="nav.terminal"></span></a>
           <a href="ferramentas.html" data-page="tools" style="--tone:var(--c-green)">${ic("target")}<span data-i18n="nav.tools"></span></a>
-          <div class="nav-drop" data-pages="performance dividends signals lab ia">
+          <div class="nav-drop" data-pages="performance dividends signals ia">
             <a href="performance.html" class="nav-drop-btn" style="--tone:var(--c-violet)">${ic("trend")}<span data-i18n="nav.strats"></span><span class="nav-caret">▾</span></a>
             <div class="nav-drop-menu">
               <a href="performance.html" data-page="performance">${ic("trend")}<span data-i18n="nav.stratM3"></span></a>
               <a href="dividends.html" data-page="dividends">${ic("coins")}<span data-i18n="nav.dividends"></span></a>
               <a href="signals.html" data-page="signals">${ic("live")}<span data-i18n="nav.signals"></span></a>
-              <a href="lab.html" data-page="lab">${ic("target")}<span data-i18n="nav.lab"></span></a>
               <a href="carteira-ia.html" data-page="ia">${ic("pulse")}<span data-i18n="nav.ia"></span></a>
             </div>
           </div>
