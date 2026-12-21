@@ -2212,3 +2212,8 @@ ol.lab-how li .lab-h3::before{content:counter(passo) ". "}
 .vs-key{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 3px 0 6px;vertical-align:middle}
 .vs-key.vs-put{background:#38d6ee}
 .vs-key.vs-call{border:1.4px solid #38d6ee}
+.vs-busca{display:inline-flex;margin-left:4px}
+.vs-busca input{background:#07090c;border:1px solid var(--t-line);color:var(--t-ink);font:inherit;font-size:12px;padding:3px 8px;width:150px;text-transform:uppercase}
+.vs-busca input::placeholder{text-transform:none;color:var(--t-dim)}
+.vs-busca input:focus{outline:1px solid var(--t-amber);border-color:var(--t-amber)}
+.term-table .term-tk.on{color:var(--t-amber);text-decoration:underline}
