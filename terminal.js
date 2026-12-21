@@ -631,6 +631,74 @@
       <p class="term-hint">${esc(L.regras)} ${tx(`Alfa só é medido depois de ${M.min_pregoes_alfa} pregões.`, `Alpha is measured only after ${M.min_pregoes_alfa} sessions.`)} <a href="carteira-ia.html">${tx("Posições, teses e relatos", "Positions, theses and reports")} →</a></p></div>`;
   }
 
+  // ---------------- REGIME DE CRÉDITO (CRED): réplica do Kroniq Regime Radar (data/credito.json) ----------------
+  const CR_COR = ["var(--t-ok)", "var(--t-blue)", "var(--t-dim)", "var(--t-amber)", "var(--t-al)"];
+  const CR_TXT = {
+    "Baixa vol": ["Calma: volatilidade e spread baixos. Foi o regime com menos quedas fortes no mês seguinte.", "Calm: low volatility and tight spreads. The regime with the fewest sharp drops the next month."],
+    "Alta": ["Mercado subindo com risco normal.", "Rising market with normal risk."],
+    "Neutro": ["Transição: nada fora do normal, sem tendência clara de risco.", "Transition: nothing unusual, no clear risk trend."],
+    "Macro": ["Estresse prolongado: volatilidade acima do normal por semanas ou meses, como em 2022.", "Prolonged stress: above-normal volatility for weeks or months, as in 2022."],
+    "Crise": ["Pânico agudo: VIX muito alto, ações e Treasuries caindo juntos. A volatilidade do mês seguinte costuma ser 3 vezes a da calma.", "Acute panic: very high VIX, stocks and Treasuries falling together. Next-month volatility tends to be 3x that of calm."],
+  };
+  let CRD = null;
+  async function credFn(host, a) {
+    if (!CRD) { try { const r = await fetch(`data/credito.json?t=${Math.floor(Date.now() / 3600000)}`); if (r.ok) CRD = await r.json(); } catch (e) { /* sem rede */ } }
+    const D = CRD; if (!D || !D.atual) { host.innerHTML = `<div class="term-empty">${tx("Sem dados do regime de crédito agora.", "No credit regime data right now.")}</div>`; return; }
+    const A = D.atual, N = D.nomes, en = PT() ? N : D.en, ix = n => N.indexOf(n), nm = n => en[ix(n)] || n;
+    const jan = /TUDO|ALL/.test((a || "").toUpperCase()) ? "TUDO" : /1A|1Y/.test((a || "").toUpperCase()) ? "1A" : "3A";
+    // faixa de regimes + SPY
+    const H = D.historico, n0 = H.d.length, dias = jan === "TUDO" ? n0 : jan === "1A" ? 252 : 756, i0 = Math.max(0, n0 - dias);
+    const d = H.d.slice(i0), rr = H.r.slice(i0), sp = H.spy.slice(i0), W = 600, Hh = 120, n = d.length;
+    const lo = Math.min(...sp.filter(v => v != null)), hi = Math.max(...sp.filter(v => v != null));
+    let rect = "", j = 0;
+    while (j < n) { let k = j; while (k + 1 < n && rr[k + 1] === rr[j]) k++; rect += `<rect x="${(j / n * W).toFixed(2)}" y="0" width="${((k - j + 1) / n * W).toFixed(2)}" height="${Hh}" fill="${CR_COR[+rr[j]]}" opacity=".32"><title>${esc(d[j])} → ${esc(d[k])}: ${esc(en[+rr[j]])}</title></rect>`; j = k + 1; }
+    const path = sp.map((v, q) => v == null ? "" : `${q ? "L" : "M"}${(q / (n - 1) * W).toFixed(1)},${(Hh - 4 - (v - lo) / ((hi - lo) || 1) * (Hh - 10)).toFixed(1)}`).join("");
+    const faixa = `<svg class="cr-band" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="${tx("Regime de crédito por dia com o SPY", "Credit regime by day with SPY")}">${rect}<path d="${path}" fill="none" stroke="var(--t-ink)" stroke-width="1.3" vector-effect="non-scaling-stroke"/></svg>
+      <div class="st-leg">${N.map((x, q) => `<span><i style="background:${CR_COR[q]}"></i>${esc(en[q])}</span>`).join("")}<span><i style="background:var(--t-ink)"></i>SPY</span><span class="term-dim">${esc(d[0])} → ${esc(d[n - 1])}</span></div>`;
+    const pr = N.map((x, q) => `<div class="cr-p"><span>${esc(en[q])}</span><i><b style="width:${Math.max(0.5, (A.probs[x] || 0) * 100)}%;background:${CR_COR[q]}"></b></i><em>${nf((A.probs[x] || 0) * 100, 0)}%</em></div>`).join("");
+    const dep = (D.depois || []).map(x => `<tr><td><i class="cr-dot" style="background:${CR_COR[ix(x.regime)]}"></i>${esc(nm(x.regime))}</td><td class="num">${nf(x.vol, 1)}%</td><td class="num">${nf(x.p_queda10, 1)}%</td><td class="num">${nf(x.queda, 1)}%</td><td class="num ${cls(x.ret)}">${pct(x.ret, 1)}</td><td class="num term-dim">${nf(x.dias, 0)}</td></tr>`).join("");
+    const ev = (D.eventos || []).map(e => `<tr><td>${esc(e.nome)}</td><td>${esc(nm(e.esperado))}</td><td>${esc(nm(e.dominante))}</td><td class="num ${e.dominante === e.esperado ? "up" : "dn"}">${e.pct_esperado}%</td></tr>`).join("");
+    const T = D.teste || {}, R = T.regra || {}, S = T.spy || {};
+    const cv = T.curva ? curva(T.curva.d.map((x, q) => ({ d: x, a: T.curva.regra[q], b: T.curva.spy[q] })), [{ k: "a", cor: "var(--t-amber)", nome: tx("Regra do paper", "Paper's rule") }, { k: "b", cor: "var(--t-dim)", nome: "SPY" }], 120) : "";
+    const M = D.transicao, mat = M ? `<table class="term-table cr-mat"><thead><tr><th>${tx("de \\ para", "from \\ to")}</th>${M.ordem.map(x => `<th class="num">${esc(nm(x))}</th>`).join("")}</tr></thead><tbody>${M.m.map((row, q) => `<tr><td>${esc(nm(M.ordem[q]))}</td>${row.map((v, k) => `<td class="num ${q === k ? "up" : v > 0 ? "" : "term-dim"}">${nf(v * 100, 1)}%</td>`).join("")}</tr>`).join("")}</tbody></table>` : "";
+    const q = ix(A.regime);
+    host.innerHTML = `<div class="term-scroll">
+      <div class="cr-top"><div class="cr-reg" style="border-color:${CR_COR[q]}"><small>${tx("Regime de crédito hoje", "Credit regime today")} · ${esc(A.data)}</small><b style="color:${CR_COR[q]}">${esc(nm(A.regime))}</b>
+        <span>${tx(`desde ${esc(A.desde)} · ${A.pregoes} pregões`, `since ${esc(A.desde)} · ${A.pregoes} sessions`)}</span><p>${esc(tx(...(CR_TXT[A.regime] || ["", ""])))}</p></div>
+        <div class="cr-probs"><small class="term-dim">${tx("Probabilidade de cada regime (só com dados até hoje)", "Probability of each regime (using data up to today only)")}</small>${pr}</div></div>
+      <div class="st-kpis">${kpi(tx("Spread Baa", "Baa spread"), nf(A.spread, 2) + " p.p.")}${kpi(tx("Spread em 30 dias", "Spread, 30 days"), (A.spread_30d > 0 ? "+" : "") + nf(A.spread_30d, 2), A.spread_30d > 0.1 ? "dn" : A.spread_30d < -0.1 ? "up" : "")}${kpi(tx("Spread vs histórico", "Spread vs history"), tx(`maior que ${nf(A.spread_pct_hist, 0)}%`, `above ${nf(A.spread_pct_hist, 0)}%`))}${kpi("VIX", nf(A.vix, 1))}${kpi(tx("Vol 20d SPY", "SPY 20d vol"), nf(A.vol20, 1) + "%")}${kpi(tx("Corr. SPY × TLT", "SPY × TLT corr."), nf(A.corr_spy_tlt, 2))}</div>
+      <div class="term-tools">${[["1A", tx("1 ano", "1 year")], ["3A", tx("3 anos", "3 years")], ["TUDO", tx("Desde 2013", "Since 2013")]].map(([k, l]) => `<button class="term-chip ${k === jan ? "on" : ""}" data-go="CRED ${k}">${l}</button>`).join("")}</div>
+      ${faixa}
+      <div class="term-sub">${tx("O que veio no mês seguinte, em cada regime (fora da amostra, 2013 até hoje)", "What came the following month, in each regime (out of sample, 2013 to date)")}</div>
+      <table class="term-table"><thead><tr><th>${tx("Regime", "Regime")}</th><th class="num">${tx("Vol. seguinte", "Next vol")}</th><th class="num">${tx("Chance de queda >10%", "Chance of >10% drop")}</th><th class="num">${tx("Pior queda média", "Avg worst drop")}</th><th class="num">${tx("Retorno médio", "Avg return")}</th><th class="num">${tx("Dias", "Days")}</th></tr></thead><tbody>${dep}</tbody></table>
+      <p class="term-hint">${tx("O regime separa bem o RISCO: a volatilidade do mês seguinte sobe de um regime para o outro. Não prevê a DIREÇÃO: depois de Crise, o mês seguinte costuma ser de repique. Use para dimensionar risco, não como sinal de compra ou venda.",
+        "The regime separates RISK well: next-month volatility rises from one regime to the next. It does not predict DIRECTION: after Crisis, the next month is often a rebound. Use it to size risk, not as a buy or sell signal.")}</p>
+      <div class="term-sub">${tx("Eventos conhecidos (todos fora da amostra)", "Known events (all out of sample)")}</div>
+      <table class="term-table"><thead><tr><th>${tx("Evento", "Event")}</th><th>${tx("Esperado", "Expected")}</th><th>${tx("Dominante", "Dominant")}</th><th class="num">${tx("% no esperado", "% in expected")}</th></tr></thead><tbody>${ev}</tbody></table>
+      <div class="term-sub">${tx("Teste da regra do paper", "Test of the paper's rule")} <small class="term-dim">${T.periodo ? esc(T.periodo[0]) + " → " + esc(T.periodo[1]) : ""}</small></div>
+      <p class="term-hint">${tx("A regra do paper: 100% em SPY em Baixa vol e Alta, 70% em Neutro, 30% em Macro, 0% em Crise; o resto em título do Tesouro de 3 meses; custo de 2 pontos-base; posição no fechamento do dia seguinte ao sinal.",
+        "The paper's rule: 100% SPY in Low vol and Bull, 70% in Neutral, 30% in Macro, 0% in Crisis; the rest in 3-month T-bills; 2 bp cost; position at the close of the day after the signal.")}</p>
+      <table class="term-table"><thead><tr><th></th><th class="num">${tx("Ret. a.a.", "CAGR")}</th><th class="num">Sharpe</th><th class="num">Vol</th><th class="num">${tx("Queda máx.", "Max DD")}</th></tr></thead><tbody>
+        <tr><td>${tx("Regra do paper", "Paper's rule")} <small class="term-dim">${tx(`exposição média ${nf(T.exposicao_media, 0)}%`, `avg exposure ${nf(T.exposicao_media, 0)}%`)}</small></td><td class="num">${pct(R.cagr)}</td><td class="num">${nf(R.sharpe)}</td><td class="num">${nf(R.vol, 1)}%</td><td class="num">${nf(R.maxdd, 1)}%</td></tr>
+        <tr><td>SPY</td><td class="num">${pct(S.cagr)}</td><td class="num">${nf(S.sharpe)}</td><td class="num">${nf(S.vol, 1)}%</td><td class="num">${nf(S.maxdd, 1)}%</td></tr></tbody></table>
+      ${cv}
+      <p class="term-hint">${tx("A regra corta a queda máxima pela metade, mas rende menos e tem Sharpe menor que ficar no SPY: sai na Crise e perde o repique. O paper relata Sharpe maior que o do SPY; aqui, com teste mais longo e sem os dados de high yield, isso não se repetiu.",
+        "The rule halves the max drawdown but earns less and has a lower Sharpe than holding SPY: it exits in Crisis and misses the rebound. The paper reports a Sharpe above SPY's; here, with a longer test and without high-yield data, that did not repeat.")}</p>
+      <div class="term-sub">${tx("Persistência: chance de ir de um regime para outro no dia seguinte", "Persistence: chance of moving from one regime to another the next day")} <small class="term-dim">${tx("modelo treinado até", "model trained to")} ${M ? esc(M.treino_ate) : ""}</small></div>${mat}
+      <div class="term-sub">${tx("Como funciona", "How it works")}</div>
+      <ul class="term-list"><li>${tx("Hipótese: o mercado de crédito é dominado por institucionais de longo prazo que analisam fundamento; quando eles reduzem risco, o spread abre antes de a bolsa reagir. Junto com volatilidade, VIX e a fuga para Treasuries e ouro, o spread separa calma, estresse prolongado e pânico.",
+        "Hypothesis: the credit market is dominated by long-horizon institutions that analyze fundamentals; when they cut risk, spreads widen before stocks react. Together with volatility, VIX and the flight to Treasuries and gold, the spread separates calm, prolonged stress and panic.")}</li>
+        <li>${tx("Modelo: Markov oculto gaussiano de 5 estados com 9 variáveis (retorno e vol de 20 dias do SPY, VIX e sua variação de 5 dias, retornos de TLT e GLD, correlação SPY × TLT de 20 dias, nível e variação do spread de crédito). Rótulos por regra econômica fixa: Crise = maior VIX; Macro = menor retorno; Baixa vol = menor VIX; Alta = maior retorno; Neutro = o resto.",
+        "Model: 5-state Gaussian hidden Markov with 9 variables (SPY return and 20-day vol, VIX and its 5-day change, TLT and GLD returns, 20-day SPY × TLT correlation, credit spread level and change). Labels by fixed economic rule: Crisis = highest VIX; Macro = lowest return; Low vol = lowest VIX; Bull = highest return; Neutral = the rest.")}</li>
+        <li>${tx(`Sem olhar o futuro: primeiro treino até 2012 (inclui 2008), retreino a cada ${D.modelo.retreino_pregoes} pregões (${D.modelo.retreinos} modelos); a probabilidade do dia usa só dados até aquele dia; troca de regime só com confiança ≥ ${nf(D.modelo.gate.conf * 100, 0)}% por ${D.modelo.gate.dias} dias seguidos.`,
+        `No look-ahead: first training through 2012 (includes 2008), retrained every ${D.modelo.retreino_pregoes} sessions (${D.modelo.retreinos} models); each day's probability uses data up to that day only; a regime switch needs ≥ ${nf(D.modelo.gate.conf * 100, 0)}% confidence for ${D.modelo.gate.dias} days in a row.`)}</li>
+        <li>${tx("Diferença do paper: ele usa o spread de high yield da ICE, mas o FRED só libera 3 anos desse histórico. Usamos o spread Baa da Moody's sobre o Tesouro de 10 anos, com 2 dias úteis de atraso de publicação. É grau de investimento: reage menos e mais tarde. Por isso o aviso antecipado de 141 dias antes da COVID, relatado no paper, não aparece aqui (o modelo entrou em Macro em 26/02/2020, depois do topo).",
+        "Difference from the paper: it uses the ICE high-yield spread, but FRED releases only 3 years of that history. We use Moody's Baa spread over the 10-year Treasury, with a 2-business-day publication lag. It is investment grade: it reacts less and later. That is why the paper's 141-day early warning before COVID does not appear here (the model entered Macro on 2020-02-26, after the peak).")}</li>
+        <li>${tx("Limite: com poucos dias de Crise no treino, os parâmetros desse estado são instáveis; rodadas com dados quase iguais podem classificar um mesmo episódio como Crise ou como Macro.", "Limit: with few Crisis days in training, that state's parameters are unstable; runs on nearly identical data can label the same episode Crisis or Macro.")}</li></ul>
+      <p class="term-foot">${tx("Fonte: Polavarapu, S. (2026), \"Cross-Asset Market Regime Detection Using Hidden Markov Models\", Kroniq Research, v0.7. Réplica independente da Seven7, sem ligação com a Kroniq. Dados: Yahoo (SPY, TLT, GLD, VIX) e FRED (BAA10Y, DGS3MO). Não é recomendação de investimento.",
+        "Source: Polavarapu, S. (2026), \"Cross-Asset Market Regime Detection Using Hidden Markov Models\", Kroniq Research, v0.7. Independent Seven7 replication, not affiliated with Kroniq. Data: Yahoo (SPY, TLT, GLD, VIX) and FRED (BAA10Y, DGS3MO). Not investment advice.")} <a class="term-tk" data-go="REG">REG</a> · <a class="term-tk" data-go="RGD">RGD</a></p></div>`;
+  }
+
   const FN = {
     HELP: { g: 0, n: ["Ajuda — lista de funções", "Help — function list"], run: h => help(h) },
     WEI: { g: 1, n: ["Bolsas do mundo", "World equity indices"], run: h => quotes(h, [
@@ -683,6 +751,7 @@
     RGM: { g: 7, t: 1, n: ["Regime de volatilidade do ativo (Markov oculto)", "Asset volatility regime (hidden Markov)"], run: rgmFn },
     RMAP: { g: 7, a: "BR|US", n: ["Mapa de regimes: o mercado inteiro", "Regime map: the whole market"], run: rmapFn },
     RGI: { g: 7, a: "BR|US", n: ["Regime ao vivo dos índices (barras de 5 min)", "Live index regime (5-min bars)"], run: rgiFn },
+    CRED: { g: 7, a: "1A|3A|TUDO", n: ["Regime de crédito: calma, estresse ou crise (réplica Kroniq)", "Credit regime: calm, stress or crisis (Kroniq replication)"], run: credFn },
     RGD: { g: 7, n: ["Como o modelo de regimes funciona (hipótese e limites)", "How the regime model works (hypothesis and limits)"], run: rgHelp },
     STRAT: { g: 8, n: ["Todas as estratégias Seven7", "All Seven7 strategies"], run: stratFn },
     M3: { g: 8, a: "US|BR|GL", n: ["Markov 3: resultado, curva e retorno por ano", "Markov 3: results, curve and yearly returns"], run: m3Fn },
@@ -708,10 +777,10 @@
     MACRO: [["BTMM"], ["ECO"], ["GC"], ["FX"]],
     SEVEN7: [["SIG"], ["REG"], ["PORT"], ["MOST"]],
     ESTRATEGIAS: [["STRAT"], ["M3", "US"], ["DIV", "BR"], ["IA", "BR"]],
-    REGIME: [["RGM", "BOVA11"], ["RGM", "SPY"], ["RGI"], ["RMAP", "BR"]],
+    REGIME: [["CRED"], ["RGM", "SPY"], ["RGI"], ["RMAP", "BR"]],
   };
   let PANELS = null, FOCUS = 0;
-  const OWN = ["STRAT", "M3", "DIV", "HDG", "IA", "TOP", "BRN", "WN", "CB", "BTMM", "GC", "MOST", "SIG", "PORT", "HELP", "PHLT", "PRSK", "PDD", "FRONT", "OPT", "PCOR", "REG", "SECT", "RGM", "RMAP", "RGI", "RGD"];   // painéis com dados Seven7
+  const OWN = ["STRAT", "M3", "DIV", "HDG", "IA", "TOP", "BRN", "WN", "CB", "BTMM", "GC", "MOST", "SIG", "PORT", "HELP", "PHLT", "PRSK", "PDD", "FRONT", "OPT", "PCOR", "REG", "SECT", "RGM", "RMAP", "RGI", "RGD", "CRED"];   // painéis com dados Seven7
   const ownPanel = ([fn, a]) => OWN.includes(fn) || (fn === "CN" && isB3((a || "").toUpperCase()));
   function save() { LS.set("s7-term2", JSON.stringify({ p: PANELS, f: FOCUS })); }
   function shell() {
@@ -724,7 +793,7 @@
       <div class="term-quant" id="termQuant" aria-live="polite"></div>
       <div class="term-keys"><span class="tk-g">${tx("ESTRATÉGIAS", "STRATEGIES")}</span>${["STRAT", "M3 US", "M3 BR", "M3 GL", "DIV BR", "DIV US", "HDG US", "HDG BR", "IA US", "IA BR", "SIG"].map(k => `<button class="tk-q" data-go="${k}">${k}</button>`).join("")}
         <span class="tk-g">QUANT</span>${["PHLT", "PRSK", "PDD", "OPT", "FRONT", "PCOR", "REG", "PORT"].map(k => `<button class="tk-q" data-go="${k}">${k}</button>`).join("")}
-        <span class="tk-g">REGIME</span>${["RMAP BR", "RMAP US", "RGI", "BOVA11 RGM", "SPY RGM", "RGD"].map(k => `<button data-go="${k}">${k}</button>`).join("")}
+        <span class="tk-g">REGIME</span>${["CRED", "RMAP BR", "RMAP US", "RGI", "BOVA11 RGM", "SPY RGM", "RGD"].map(k => `<button data-go="${k}">${k}</button>`).join("")}
         <span class="tk-g">${tx("MERCADO", "MARKET")}</span>${["SECT BR", "SECT US", "WEI", "TOP", "ECO", "BTMM", "MOST", "HMAP BR", "EQS", "FX", "CMDTY", "HELP"].map(k => `<button data-go="${k}">${k}</button>`).join("")}
         <span class="tk-g">LAYOUT</span>${Object.keys(LAYOUTS).map(k => `<button class="term-lay" data-lay="${k}">${k}</button>`).join("")}</div>
       <div class="term-tape" id="termTape"></div>
