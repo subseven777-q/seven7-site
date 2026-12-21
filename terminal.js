@@ -564,6 +564,8 @@
     return `<svg class="st-curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img">${series.map(s => `<path d="${path(s.k)}" fill="none" stroke="${s.cor}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`).join("")}</svg>
       <div class="st-leg">${series.map(s => `<span><i style="background:${s.cor}"></i>${esc(s.nome)}</span>`).join("")}<span class="term-dim">${esc(pts[0].d)} → ${esc(pts[n - 1].d)}</span></div>`;
   }
+  const MK_NOME = { US: ["EUA", "US"], BR: ["Brasil", "Brazil"], GL: ["Global", "Global"] };
+  const mkChips = (fn, ks, cur) => `<div class="term-tools">${ks.map(k => `<button class="term-chip ${k === cur ? "on" : ""}" data-go="${fn} ${k}">${tx(...MK_NOME[k])}</button>`).join("")}</div>`;
   const kpi = (l, v, c) => `<div class="st-k"><small>${l}</small><b class="${c || ""}">${v}</b></div>`;
   const stFoot = () => `<p class="term-foot">${tx("Resultados de backtest com custos e regras fixas; o histórico ao vivo começa na data de lançamento de cada estratégia. Passado não garante futuro. Não é recomendação de investimento.",
     "Backtest results with costs and fixed rules; the live record starts at each strategy's launch date. Past results do not guarantee the future. Not investment advice.")}</p>`;
@@ -589,7 +591,7 @@
     const H = b.headline || {}, tr = b.track_record || {}, mr = b.monthly_returns;
     let anos = "";
     if (mr && mr.years) anos = `<div class="term-sub">${tx("Retorno por ano", "Return by year")}</div><table class="term-table"><tbody><tr>${mr.years.map((y, j) => { const v = mr.table[j].reduce((acc, r) => acc * (1 + r / 100), 1) * 100 - 100; return `<td class="num"><small class="term-dim">${y}</small><br><span class="${cls(v)}">${pct(v, 1)}</span></td>`; }).join("")}</tr></tbody></table>`;
-    host.innerHTML = `<div class="term-scroll"><div class="term-sub">Markov 3 · ${esc(b.label || k)}${b.period ? ` <small class="term-dim">${esc(b.period.start)} → ${esc(b.period.end)}</small>` : ""}</div>
+    host.innerHTML = `${mkChips("M3", ["US", "BR", "GL"], k)}<div class="term-scroll"><div class="term-sub">Markov 3 · ${esc(b.label || k)}${b.period ? ` <small class="term-dim">${esc(b.period.start)} → ${esc(b.period.end)}</small>` : ""}</div>
       <div class="st-kpis">${kpi(tx("Ret. a.a.", "CAGR"), pct(H.cagr), cls(H.cagr))}${kpi("Sharpe", nf(H.sharpe))}${kpi(tx("Volatilidade", "Volatility"), nf(H.ann_vol, 1) + "%")}${kpi(tx("Queda máx.", "Max DD"), "-" + nf(Math.abs(H.max_dd), 1) + "%", "dn")}
         ${H.beta_mkt != null ? kpi(tx("Beta ao mercado", "Market beta"), nf(H.beta_mkt)) : ""}${tr.win_rate != null ? kpi(tx("Acerto", "Win rate"), nf(tr.win_rate, 1) + "%") : ""}${tr.total_trades ? kpi(tx("Operações", "Trades"), nf(tr.total_trades, 0)) : ""}</div>
       ${curva(b.equity_curve, [{ k: "e", cor: "var(--t-amber)", nome: "Markov 3" }].concat(b.equity_curve && b.equity_curve[0] && b.equity_curve[0].b != null ? [{ k: "b", cor: "var(--t-dim)", nome: tx("Índice", "Index") }] : []))}
@@ -599,7 +601,7 @@
     const { d } = await stLoad(), k = mk(a) === "US" ? "US" : "BR", x = d && d.markets && d.markets[k];
     if (!x) { host.innerHTML = `<div class="term-empty">${tx("Sem dados de dividendos.", "No dividend data.")}</div>`; return; }
     const H = x.headline || {}, sal = Object.entries(x.salary_by_year || {}), mx = Math.max(...sal.map(([, v]) => v || 0), 1);
-    host.innerHTML = `<div class="term-scroll"><div class="term-sub">${tx("Carteira de Dividendos", "Dividend portfolio")} · ${k} <small class="term-dim">${x.years} ${tx("anos", "years")}</small></div>
+    host.innerHTML = `${mkChips("DIV", ["BR", "US"], k)}<div class="term-scroll"><div class="term-sub">${tx("Carteira de Dividendos", "Dividend portfolio")} · ${k} <small class="term-dim">${x.years} ${tx("anos", "years")}</small></div>
       <div class="st-kpis">${kpi(tx("Renda sobre o custo", "Yield on cost"), nf(H.yield_on_cost_pct, 2) + "%", "up")}${kpi(tx("Retorno reinvestindo", "Return reinvested"), pct(H.total_return_drip_pct, 0), cls(H.total_return_drip_pct))}${kpi(tx("Retorno sacando a renda", "Return taking income"), pct(H.total_return_income_pct, 0))}${kpi(tx(`Renda/ano por ${x.currency} 100 mil`, `Income/yr per ${x.currency}100k`), x.currency + " " + nf(H.annual_income_per_100k, 0))}</div>
       <div class="term-sub">${tx("Dividendos recebidos por ano", "Dividends received per year")}</div>
       <div class="st-bars">${sal.map(([y, v]) => `<div title="${y}: ${x.currency} ${nf(v, 0)}"><i style="height:${Math.max(2, v / mx * 100)}%"></i><small>${y.slice(2)}</small></div>`).join("")}</div>
@@ -612,7 +614,7 @@
     const { m } = await stLoad(), k = mk(a) === "BR" ? "BR" : "US", x = m && m[k === "BR" ? "hedge_br" : "hedge"];
     if (!x) { host.innerHTML = `<div class="term-empty">${tx("Sem dados do hedge.", "No hedge data.")}</div>`; return; }
     const r = (l, a1, b1, inv) => `<tr><td>${l}</td><td class="num">${a1}</td><td class="num ${inv ? "" : ""}">${b1}</td></tr>`;
-    host.innerHTML = `<div class="term-scroll"><div class="term-sub">${tx("Sinal de Hedge", "Hedge signal")} · ${k} <small class="term-dim">${esc(x.period.start)} → ${esc(x.period.end)}</small></div>
+    host.innerHTML = `${mkChips("HDG", ["US", "BR"], k)}<div class="term-scroll"><div class="term-sub">${tx("Sinal de Hedge", "Hedge signal")} · ${k} <small class="term-dim">${esc(x.period.start)} → ${esc(x.period.end)}</small></div>
       <p class="term-hint">${tx(`Um ativo de proteção descorrelacionado (correlação ${nf(x.corr_to_equity, 2)} com as ações) com ${x.base_weight}% da carteira em dias normais e ${x.stress_weight}% quando o regime de mercado entra em estresse (veja <a class="term-tk" data-go="REG">REG</a>).`,
         `An uncorrelated hedge asset (correlation ${nf(x.corr_to_equity, 2)} to equities) at ${x.base_weight}% of the portfolio on normal days and ${x.stress_weight}% when the market regime turns to stress (see <a class="term-tk" data-go="REG">REG</a>).`)}</p>
       <table class="term-table"><thead><tr><th></th><th class="num">${tx("Sem proteção", "Unhedged")}</th><th class="num">${tx("Com proteção", "Hedged")}</th></tr></thead><tbody>
@@ -623,9 +625,9 @@
   }
   async function iaFn(host, a) {
     const { i } = await stLoad(), k = mk(a) === "BR" ? "BR" : "US", L = i && i.livros && i.livros[k];
-    if (!L) { host.innerHTML = `<div class="term-empty">${tx("Sem dados da carteira de IA.", "No AI portfolio data.")}</div>`; return; }
+    if (!L) { host.innerHTML = `${mkChips("IA", ["US", "BR"], k)}<div class="term-empty">${tx("Sem dados da carteira de IA.", "No AI portfolio data.")}</div>`; return; }
     const M = L.metricas || {}, c = (L.curva || []).map(p => ({ d: p.d, nav: p.nav / (L.capital || 1) * 100, bench: p.bench, cdi: p.cdi }));
-    host.innerHTML = `<div class="term-scroll"><div class="term-sub">${esc(L.nome)} <small class="term-dim">${tx("desde", "since")} ${esc(L.inicio)} · ${M.pregoes} ${tx("pregões", "sessions")}</small></div>
+    host.innerHTML = `${mkChips("IA", ["US", "BR"], k)}<div class="term-scroll"><div class="term-sub">${esc(L.nome)} <small class="term-dim">${tx("desde", "since")} ${esc(L.inicio)} · ${M.pregoes} ${tx("pregões", "sessions")}</small></div>
       <div class="st-kpis">${kpi(tx("Resultado", "Return"), pct(M.retorno_pct), cls(M.retorno_pct))}${kpi(esc(L.bench_nome), pct(M.bench_pct), cls(M.bench_pct))}${M.cdi_pct != null ? kpi("CDI", pct(M.cdi_pct)) : ""}${kpi(tx("Queda máx.", "Max DD"), nf(M.max_dd_pct, 1) + "%", "dn")}${kpi(tx("Caixa", "Cash"), nf(M.caixa_pct, 1) + "%")}${kpi(tx("Posições", "Positions"), M.n_posicoes)}</div>
       ${curva(c, [{ k: "nav", cor: "var(--t-amber)", nome: tx("Carteira de IA", "AI portfolio") }, { k: "bench", cor: "var(--t-dim)", nome: L.bench_nome }].concat(L.moeda === "BRL" ? [{ k: "cdi", cor: "var(--t-blue)", nome: "CDI" }] : []), 130)}
       <p class="term-hint">${esc(L.regras)} ${tx(`Alfa só é medido depois de ${M.min_pregoes_alfa} pregões.`, `Alpha is measured only after ${M.min_pregoes_alfa} sessions.`)} <a href="carteira-ia.html">${tx("Posições, teses e relatos", "Positions, theses and reports")} →</a></p></div>`;
