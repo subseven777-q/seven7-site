@@ -31,14 +31,31 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Seven7">
 <!-- /pwa -->
-<link rel="stylesheet" href="styles.css?v=118">
+<link rel="stylesheet" href="styles.css?v=121">
 </head>
 <body data-page="home">
 <div id="nav-root"></div>
 
-<section class="lau-hero" id="top">
-  <div>
-    <h1 data-pt="Sua carteira está saudável?" data-en="Is your portfolio healthy?"></h1>
+<section class="vit" id="top">
+  <div class="vit-head">
+    <h1 data-pt="O terminal de mercado que mede o risco antes do palpite." data-en="The market terminal that measures risk before the hunch."></h1>
+    <p class="lede" data-pt="Cotações, regime de volatilidade de cada ação, setores, juros, notícias e a sua carteira na mesma tela. Feito para quem investe por conta própria. Grátis."
+       data-en="Quotes, the volatility regime of every stock, sectors, rates, news and your portfolio on one screen. Built for people who invest on their own. Free."></p>
+    <div class="vit-cta">
+      <a class="btn btn-primary btn-lg" href="terminal.html" data-pt="Abrir o Terminal" data-en="Open the Terminal"></a>
+      <a class="btn btn-ghost btn-lg" href="#quantificar" data-vit-tab="checkup" data-pt="Fazer o check-up da carteira" data-en="Check up my portfolio"></a>
+    </div>
+  </div>
+  <div class="vit-tabs" role="tablist">
+    <button role="tab" id="vitTabTerm" aria-controls="vitTerm" aria-selected="true" data-vit-tab="terminal" data-pt="Terminal" data-en="Terminal"></button>
+    <button role="tab" id="vitTabCheck" aria-controls="vitCheck" aria-selected="false" data-vit-tab="checkup" data-pt="Check-up da carteira" data-en="Portfolio check-up"></button>
+  </div>
+  <div class="vit-panel" id="vitTerm" role="tabpanel" aria-labelledby="vitTabTerm">
+    <div class="vit-term term-body" id="vitHost" aria-label="Prévia do Terminal Seven7"></div>
+  </div>
+  <div class="vit-panel lau-hero vit-check" id="vitCheck" role="tabpanel" aria-labelledby="vitTabCheck" hidden>
+    <div>
+    <h2 class="vit-h2" data-pt="Sua carteira está saudável?" data-en="Is your portfolio healthy?"></h2>
     <p class="lede" data-pt="Faça um check-up em um minuto. Você informa o que tem; a gente devolve um laudo com a nota de 0 a 100 e o que cada número quer dizer, sem jargão."
        data-en="Run a check-up in one minute. Tell us what you hold; we send back a report with a 0–100 score and what each number means, in plain words."></p>
     <a class="btn btn-primary btn-lg" href="#quantificar" data-pt="Fazer o check-up grátis" data-en="Run the free check-up"></a>
@@ -48,8 +65,9 @@
       <div><b data-pt="Sem senha" data-en="No password"></b><span data-pt="nada de conectar corretora" data-en="no broker connection"></span></div>
     </div>
     <div id="appHost"></div>
+    </div>
+    <div id="quantificar"><div id="qqHost"></div></div>
   </div>
-  <div id="quantificar"><div id="qqHost"></div></div>
 </section>
 <section id="qqResult" aria-live="polite"></section>
 
@@ -132,5 +150,6 @@
 <script src="app.js?v=120"></script>
 <script src="quant.js?v=12"></script>
 <script src="platform.js?v=12"></script>
+<script src="vitrine.js?v=2"></script>
 </body>
 </html>
