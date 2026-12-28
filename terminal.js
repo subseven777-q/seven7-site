@@ -159,21 +159,22 @@
     const ten = [["1M", 1 / 12], ["2M", 2 / 12], ["3M", .25], ["6M", .5], ["1Y", 1], ["2Y", 2], ["3Y", 3], ["5Y", 5], ["7Y", 7], ["10Y", 10], ["20Y", 20], ["30Y", 30]]
       .filter(([k]) => cv.hoje[k] != null);
     const xs = ten.map(([, y]) => Math.log(y * 12 + 1)), vals = ten.flatMap(([k]) => [cv.hoje[k], cv.ant[k]]).filter(v => v != null);
-    const lo = Math.min(...vals) - 0.1, hi = Math.max(...vals) + 0.1, W = 600, H = 220, P = 34;
+    const lo = Math.min(...vals) - 0.1, hi = Math.max(...vals) + 0.1, mx = host.closest(".max"), cel = host.clientWidth < 560, W = Math.max(300, host.clientWidth - (mx ? 36 : 16)), H = mx ? Math.round(Math.max(260, Math.min(innerHeight * (cel ? 0.36 : 0.52), 520))) : 220, P = 34;
     const X = x => P + (x - xs[0]) / (xs[xs.length - 1] - xs[0]) * (W - 2 * P), Y = v => H - P - (v - lo) / (hi - lo) * (H - 2 * P);
     const line = key => ten.map(([k], i) => `${i ? "L" : "M"}${X(xs[i]).toFixed(1)},${Y(cv[key][k]).toFixed(1)}`).join("");
-    host.innerHTML = `<div class="term-scroll"><svg class="term-curve" viewBox="0 0 ${W} ${H}" role="img" aria-label="UST curve">
+    host.innerHTML = `<div class="term-scroll"><svg class="term-curve" style="height:${H}px" viewBox="0 0 ${W} ${H}" role="img" aria-label="UST curve">
       ${[lo, (lo + hi) / 2, hi].map(v => `<line x1="${P}" x2="${W - P}" y1="${Y(v)}" y2="${Y(v)}" class="g"/><text x="4" y="${Y(v) + 4}">${nf(v)}</text>`).join("")}
       <path d="${line("ant")}" class="ant"/><path d="${line("hoje")}" class="hoje"/>
-      ${ten.map(([k], i) => `<circle cx="${X(xs[i])}" cy="${Y(cv.hoje[k])}" r="3"/><text x="${X(xs[i])}" y="${H - 10}" text-anchor="middle">${k}</text>`).join("")}</svg>
+      ${ten.map(([k], i) => `<circle cx="${X(xs[i])}" cy="${Y(cv.hoje[k])}" r="3"/><text x="${X(xs[i])}" y="${H - 10}" text-anchor="middle">${cel && /^(2M|3Y|7Y|20Y)$/.test(k) ? "" : k}</text>`).join("")}</svg>
       <div class="term-legend"><span class="hoje">${esc(cv.data)}</span><span class="ant">${esc(cv.data_ant)}</span></div>
-      <table class="term-table"><thead><tr><th>${tx("Prazo", "Tenor")}</th>${ten.map(([k]) => `<th class="num">${k}</th>`).join("")}</tr></thead><tbody>
+      ${cel ? `<table class="term-table"><thead><tr><th>${tx("Prazo", "Tenor")}</th><th class="num">%</th><th class="num">Δ bp</th></tr></thead><tbody>${ten.map(([k]) => { const d = (cv.hoje[k] - cv.ant[k]) * 100; return `<tr><td>${k}</td><td class="num">${nf(cv.hoje[k])}</td><td class="num">${nf(d, 0)}</td></tr>`; }).join("")}</tbody></table>` : `<table class="term-table tt-larga"><thead><tr><th>${tx("Prazo", "Tenor")}</th>${ten.map(([k]) => `<th class="num">${k}</th>`).join("")}</tr></thead><tbody>
       <tr><td>%</td>${ten.map(([k]) => `<td class="num">${nf(cv.hoje[k])}</td>`).join("")}</tr>
-      <tr><td>Δ bp</td>${ten.map(([k]) => { const d = (cv.hoje[k] - cv.ant[k]) * 100; return `<td class="num ${cls(d)}">${nf(d, 0)}</td>`; }).join("")}</tr></tbody></table>
+      <tr><td>Δ bp</td>${ten.map(([k]) => { const d = (cv.hoje[k] - cv.ant[k]) * 100; return `<td class="num ${cls(d)}">${nf(d, 0)}</td>`; }).join("")}</tr></tbody></table>`}
       <div class="term-foot">${tx("Curva dos Treasuries (Tesouro dos EUA). Juros futuros do Brasil: use", "US Treasury curve. For Brazil rates use")} <b>GP DI1F2027</b></div></div>`;
   }
   function most(host, arg) {
     const m = (arg || "").toUpperCase() === "US" ? "us" : (arg || "").toUpperCase() === "BR" ? "br" : null;
+    const nl = host.closest(".max") ? (m ? 25 : 14) : 8;
     const blocks = (m ? [m] : ["br", "us"]).map(k => {
       const d = INTRA[k];
       if (!d || !d.quotes) return `<div class="term-empty">${k.toUpperCase()}: ${tx("sem cotações intraday agora", "no intraday quotes now")}</div>`;
@@ -181,7 +182,7 @@
       const row = ([tk, v]) => `<tr><td><a class="term-tk" data-go="${tk} GP">${tk}</a></td><td class="num">${nf(v.last)}</td><td class="num ${cls(v.chg_pct)}">${pct(v.chg_pct)}</td></tr>`;
       const tb = (h, rows) => `<table class="term-table"><thead><tr><th>${h}</th><th class="num">${tx("Preço", "Last")}</th><th class="num">${tx("Dia", "Day")}</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table>`;
       return `<div class="term-sub">${k === "br" ? tx("Brasil · universo IBrX", "Brazil · IBrX universe") : tx("EUA · universo S&P 100", "US · S&P 100 universe")} · ${esc(d.asof_local || d.asof_ny || "")} · ${d.delay_min ? tx(`atraso ${d.delay_min} min`, `${d.delay_min}-min delay`) : tx("tempo real", "real-time")}</div>
-        <div class="term-2col">${tb(tx("Maiores altas", "Top gainers"), arr.slice(0, 8))}${tb(tx("Maiores quedas", "Top losers"), arr.slice(-8).reverse())}</div>`;
+        <div class="term-2col">${tb(tx("Maiores altas", "Top gainers"), arr.slice(0, nl))}${tb(tx("Maiores quedas", "Top losers"), arr.slice(-nl).reverse())}</div>`;
     }).join("");
     host.innerHTML = `<div class="term-scroll">${blocks}<div class="term-foot">${tx("Bolsa inteira:", "Whole exchange:")} <a class="term-tk" data-go="MOV BR">MOV BR</a> · <a class="term-tk" data-go="MOV US">MOV US</a></div></div>`;
   }
@@ -295,7 +296,7 @@
           <tr><td>${tx("Retorno 20 dias", "20-day return")} <small>${esc(R.index)}</small></td><td class="num ${cls(R.ret20)}">${pct(R.ret20, 1)}</td></tr>
           ${(() => { const H = REGS && REGS.mercados && REGS.mercados[k]; const ia = H && H.ativos[H.indice]; const q = ia && ia.quinzena; if (!q) return "";
             const n = H.n, hi = Object.values(H.ativos).filter(x => x.quinzena && x.quinzena.e === 2).length;
-            return `<tr><td>${tx("Regime de volatilidade", "Volatility regime")} <small>${esc(H.indice)}</small><br><small>${tx(`há ${q.dias} d · ${nf(hi / n * 100, 0)}% dos ativos em alta · `, `${q.dias} d · ${nf(hi / n * 100, 0)}% of assets high · `)}<a class="term-tk" data-go="${esc(H.indice)} RGM">RGM</a> · <a class="term-tk" data-go="RMAP ${k}">RMAP</a></small></td><td class="num">${rgChip(q.e)}</td></tr>`; })()}
+            return `<tr><td>${tx("Regime de volatilidade", "Volatility regime")} <small>${esc(H.indice)} · <span class="${velho(ia.data) ? "dn" : ""}">${tx("preços até", "prices to")} ${dBR(ia.data)}</span></small><br><small>${tx(`há ${q.dias} d · ${nf(hi / n * 100, 0)}% dos ativos em alta · `, `${q.dias} d · ${nf(hi / n * 100, 0)}% of assets high · `)}<a class="term-tk" data-go="${esc(H.indice)} RGM">RGM</a> · <a class="term-tk" data-go="RMAP ${k}">RMAP</a></small></td><td class="num">${rgChip(q.e)}</td></tr>`; })()}
           ${b ? `<tr><td>${tx("Amplitude hoje", "Breadth today")}<br><small>${b.up} ▲ · ${b.dn} ▼ · ${tx("média", "avg")} ${pct(b.avg, 2)}</small></td><td class="num">${nf(b.pct, 0)}%</td></tr>` : ""}
           ${at != null ? `<tr><td>${tx("Markov 3: sinais ativos", "Markov 3: active signals")}<br><small>${wt} ${tx("aguardando", "waiting")} · <a class="term-tk" data-go="SIG ${k}">SIG ${k}</a></small></td><td class="num">${at}</td></tr>` : ""}
           ${h ? `<tr><td>${tx("Proteção recomendada", "Recommended hedge")}<br><small>${k === "BR" ? "DOLA11" : "KMLM"}${h.price ? " · " + nf(h.price) : ""}</small></td><td class="num">${nf(h.pct_in_range, 0)}%</td></tr>` : ""}
@@ -303,7 +304,7 @@
     };
     host.innerHTML = `<div class="term-scroll"><div class="reg-grid">${bloco("BR", tx("Brasil", "Brazil"))}${bloco("US", tx("EUA", "US"))}</div>
       ${API.member ? "" : `<p class="term-foot">${tx("Sinais do Markov 3 e proteção recomendada aparecem nos planos Pro e Elite.", "Markov 3 signals and the recommended hedge are in the Pro and Elite plans.")} <a href="plans.html">${tx("Ver planos", "See plans")}</a></p>`}
-      <div class="term-foot">${tx("Amplitude: universo Seven7 (IBrX / S&P 100), com atraso. Volatilidade: retornos diários do", "Breadth: Seven7 universe (IBrX / S&P 100), delayed. Volatility: daily returns of")} BOVA11 / SPY · ${tx("atualizado no fechamento", "updated at the close")} ${REGIME && REGIME.asof ? esc(REGIME.asof.split("-").reverse().join("/")) : ""}</div></div>`;
+      <div class="term-foot">${tx("Amplitude: universo Seven7 (IBrX / S&P 100), com atraso. Volatilidade: retornos diários do", "Breadth: Seven7 universe (IBrX / S&P 100), delayed. Volatility: daily returns of")} BOVA11 / SPY${["BR", "US"].filter(k => REGIME && REGIME[k]).map(k => { const R = REGIME[k]; return ` · ${k === "BR" ? tx("Brasil", "Brazil") : tx("EUA", "US")}: ${tx("preço de", "price of")} ${dBR(R.dia || REGIME.asof)}${R.hora ? " " + esc(R.hora) + (k === "US" ? " NY" : "") : ""}`; }).join("")}. ${tx("O regime de volatilidade é calculado uma vez por dia, com o último fechamento disponível.", "The volatility regime is computed once a day, on the latest available close.")}</div></div>`;
   }
   // ---- SECT: setorização (cestas de pesos iguais do universo Seven7) + ETF setorial SPDR nos EUA ----
   const SECT_ST = { per: "r1m", open: null };   // per: r1d|r5d|r1m|r3m|ytd|r12m
@@ -369,6 +370,8 @@
   const HZ = () => ({ quinzena: tx("Quinzena", "2 weeks"), barra: tx("Barra a barra", "Bar by bar") });
   const rgAlias = s => ({ IBOV: "BOVA11", "BMFBOVESPA:IBOV": "BOVA11", SPX: "SPY", ES: "SPY", NDX: "QQQ", NQ: "QQQ", SMLL: "SMAL11" }[s] || s.replace(/^.*:/, ""));
   const rgChip = (e, extra = "") => e == null ? "—" : `<span class="rg-chip" style="--rg:${RGC[e]}">${RGN()[e]}${extra}</span>`;
+  const rgData = mk => { const H = REGS && REGS.mercados && REGS.mercados[mk], a = H && H.ativos[H.indice]; return a && a.data || ""; };
+  const velho = d => !d || Date.now() - Date.parse(d) > 6 * 864e5;      // mais de 6 dias corridos: cobre feriado emendado
   const dBR = s => (s ? s.split("-").reverse().slice(0, 2).join("/") : "");
   async function rgDet(tk) {
     const k = tk + ":" + Math.floor(Date.now() / 600000);
@@ -378,7 +381,11 @@
     return (RG_DET[k] = await r.json());
   }
   // gráfico: velas sobre o fundo pintado com o regime de cada barra + faixa de probabilidades
-  function rgDraw(cv, B, E, P, info, labels) {
+  const dBA = s => (s ? dBR(s) + "/" + s.slice(2, 4) : "");      // com o ano: eixo de um ano inteiro não pode ler "19/12 … 17/12"
+  // redesenha quando o tamanho muda (girar o celular, janela menor); senão o canvas estica
+  function aoMudar(cv, f) { let w = cv.clientWidth, h = cv.clientHeight; f(); if (window.ResizeObserver) new ResizeObserver(() => { if (cv.clientWidth && (cv.clientWidth !== w || cv.clientHeight !== h)) { w = cv.clientWidth; h = cv.clientHeight; f(); } }).observe(cv); }
+  const rgDraw = (cv, ...a) => aoMudar(cv, () => rgPinta(cv, ...a));
+  function rgPinta(cv, B, E, P, info, labels) {
     const W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
     const dpr = window.devicePixelRatio || 1; cv.width = W * dpr; cv.height = H * dpr;
     const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
@@ -398,7 +405,7 @@
       const x = i * bw + bw / 2, up = B.c[i] >= B.o[i];
       g.strokeStyle = g.fillStyle = up ? "#e6edf3" : "#7d8590";
       g.beginPath(); g.moveTo(Math.round(x) + 0.5, y(B.h[i])); g.lineTo(Math.round(x) + 0.5, y(B.l[i])); g.stroke();
-      const t = y(Math.max(B.o[i], B.c[i])), b = y(Math.min(B.o[i], B.c[i])), w = Math.max(1, bw * 0.62);
+      const t = y(Math.max(B.o[i], B.c[i])), b = y(Math.min(B.o[i], B.c[i])), w = Math.min(14, Math.max(1, bw * 0.62));
       if (up) g.fillRect(x - w / 2, t, w, Math.max(1, b - t)); else { g.fillStyle = "#30363d"; g.fillRect(x - w / 2, t, w, Math.max(1, b - t)); g.strokeRect(x - w / 2 + 0.5, t + 0.5, w - 1, Math.max(1, b - t) - 1); }
     }
     g.fillStyle = "#8a8f98"; g.font = "10px ui-monospace,Menlo,Consolas,monospace"; g.textAlign = "left";
@@ -406,13 +413,13 @@
     g.fillStyle = "#e8e8e8"; g.fillText(nf(B.c[N - 1], 2), pw + 4, Math.min(ch - 2, Math.max(9, y(B.c[N - 1]) + 3)));
     g.fillStyle = "#8a8f98"; g.textAlign = "center";
     [0, Math.floor(N / 2), N - 1].forEach((i, j) => { g.textAlign = ["left", "center", "right"][j]; g.fillText(labels[i], j === 2 ? pw : i * bw + (j ? bw / 2 : 0), H - 2); });
-    cv.onmousemove = ev => {
+    cv.onpointermove = cv.onpointerdown = ev => {
       const r = cv.getBoundingClientRect(), i = Math.floor((ev.clientX - r.left) / bw);
       if (i < 0 || i >= N || !info) return;
       const p = P[i] || [];
       info.innerHTML = `${esc(labels[i])} · O ${nf(B.o[i])} H ${nf(B.h[i])} L ${nf(B.l[i])} C ${nf(B.c[i])} · ${rgChip(E[i])}${p[0] != null ? ` <span class="term-dim">${p.map((v, k) => `${RGN()[k][0]} ${nf(v * 100, 0)}%`).join(" · ")}</span>` : ""}`;
     };
-    cv.onmouseleave = () => { if (info) info.innerHTML = info.dataset.base || ""; };
+    cv.onpointerleave = ev => { if (info && ev.pointerType === "mouse") info.innerHTML = info.dataset.base || ""; };   // no toque a leitura fica na tela
   }
   function rgMatriz(A) {
     return `<table class="term-table rg-mx"><thead><tr><th>${tx("de ↓ para →", "from ↓ to →")}</th>${RGN().map((n, k) => `<th class="num" style="color:${RGC[k]}">${n}</th>`).join("")}</tr></thead>
@@ -426,13 +433,13 @@
     const hz = D.h[RG_ST.h] ? RG_ST.h : Object.keys(D.h)[0], X = D.h[hz], a = X.atual, par = X.parametros, st = X.estatisticas;
     const n = Math.min(D.barras.c.length, host.clientWidth > 700 ? 250 : 120), cut = o => o.slice(-n);
     const B = { o: cut(D.barras.o), h: cut(D.barras.h), l: cut(D.barras.l), c: cut(D.barras.c) };
-    const lab = cut(D.barras.d).map(dBR);
+    const lab = cut(D.barras.d).map(dBA);
     const probs = a.p.map((v, k) => `<div class="rg-pb"><span>${RGN()[k]}</span><i><b style="width:${v * 100}%;background:${RGC[k]}"></b></i><em>${nf(v * 100, 0)}%</em></div>`).join("");
     const pr = st.por_regime;
     const linha = (rot, f) => `<tr><td>${rot}</td>${pr.map(L => `<td class="num">${L.n >= 5 ? f(L) : "—"}</td>`).join("")}</tr>`;
     const vs = pr.map(L => L.vol_barra_seguinte);
     host.innerHTML = `<div class="term-tools">${Object.entries(HZ()).map(([k, v]) => `<button class="term-chip rg-hz ${k === hz ? "on" : ""}" data-hz="${k}">${v}</button>`).join("")}
-        <span class="term-asof">${esc(tk)}${D.nome ? " · " + esc(D.nome) : ""} · ${D.mercado === "BR" ? "B3" : tx("EUA", "US")} · ${dBR(D.resumo.data)}</span></div>
+        <span class="term-asof">${esc(tk)}${D.nome ? " · " + esc(D.nome) : ""} · ${D.mercado === "BR" ? "B3" : tx("EUA", "US")} · ${velho(D.resumo.data) ? `<span class="dn">${tx("preços até", "prices to")} ${dBA(D.resumo.data)}</span>` : dBA(D.resumo.data)}</span></div>
       <div class="term-scroll">
         <div class="rg-head" style="--rg:${RGC[a.e]}"><div class="rg-big"><small>${tx("Regime de volatilidade", "Volatility regime")}</small><b>${RGN()[a.e]}</b>
           <span>${tx(`há ${a.dias} ${a.dias === 1 ? "dia" : "dias"} · desde ${dBR(a.desde)}`, `${a.dias} ${a.dias === 1 ? "day" : "days"} · since ${dBR(a.desde)}`)}</span></div>
@@ -465,7 +472,7 @@
         <div class="term-foot">${tx(`Cadeia de Markov oculta de 3 estados. Observação: ${hz === "barra" ? "amplitude do dia ((máx − mín) ÷ fechamento)" : "média da amplitude dos últimos 10 dias"}. Calibrada no último ano do próprio ativo (percentis 33 e 67, então "alta" é alta em relação a esse ano), recalibrada a cada 21 dias e filtrada dia a dia só com o que se sabia em cada fechamento. Fonte: ${D.mercado === "BR" ? "Yahoo Finance" : "Interactive Brokers (base certificada)"}.`,
           `3-state hidden Markov chain. Observation: ${hz === "barra" ? "daily range ((high − low) ÷ close)" : "10-day average daily range"}. Calibrated on the asset's last year (33rd/67th percentiles, so "high" is relative to that year), recalibrated every 21 days and filtered day by day using only what was known at each close. Source: ${D.mercado === "BR" ? "Yahoo Finance" : "Interactive Brokers (certified base)"}.`)}${(D.descartadas || []).length ? tx(` Barras descartadas por preço impossível na fonte (não corrigidas): ${D.descartadas.map(x => x.split("-").reverse().join("/")).join(", ")}.`, ` Bars dropped for impossible prices at the source (not corrected): ${D.descartadas.join(", ")}.`) : ""} <a class="term-tk" data-go="RGD">RGD</a></div></div>`;
     const info = host.querySelector(".rg-info"), cv = host.querySelector(".rg-cv");
-    info.dataset.base = info.innerHTML = tx("Passe o mouse no gráfico para ver o regime de cada dia.", "Hover the chart to see each day's regime.");
+    info.dataset.base = info.innerHTML = tx("Toque ou passe o mouse no gráfico para ver o regime de cada dia.", "Tap or hover the chart to see each day's regime.");
     rgDraw(cv, B, cut(X.e), cut(X.p), info, lab);
     host.querySelectorAll(".rg-hz").forEach(b => b.onclick = e => { e.stopPropagation(); RG_ST.h = b.dataset.hz; rgmFn(host, tk); });
   }
@@ -484,7 +491,7 @@
     const th = (k, l, c = "num") => `<th class="${c} rg-sort" data-k="${k}">${l}${RG_ST.sort === k ? (RG_ST.dir < 0 ? " ▾" : " ▴") : ""}</th>`;
     host.innerHTML = `<div class="term-tools">${["BR", "US"].map(m => `<button class="term-chip ${m === mk ? "on" : ""}" data-go="RMAP ${m}">${m === "BR" ? "Brasil" : tx("EUA", "US")}</button>`).join("")}
         <span class="sx-sep"></span>${Object.entries(HZ()).map(([k, v]) => `<button class="term-chip rg-hz ${k === hz ? "on" : ""}" data-hz="${k}">${v}</button>`).join("")}
-        <span class="term-asof">${at.length} ${tx("ativos", "assets")} · ${ago((REGS.defasado || {})[mk] || REGS.gerado)}${(REGS.defasado || {})[mk] ? " · " + tx("último cálculo disponível, atualização pendente", "last available run, update pending") : ""}</span></div>
+        <span class="term-asof">${at.length} ${tx("ativos", "assets")} · ${(d => `<span class="${velho(d) ? "dn" : ""}">${tx("preços até", "prices to")} ${dBA(d)}${velho(d) ? " · " + tx("atualização pendente", "update pending") : ""}</span>`)(rgData(mk))}</span></div>
       <div class="term-scroll">
         <div class="rg-amp">${[2, 1, 0].map(k => `<div style="--rg:${RGC[k]}"><b>${nf(cont[k] / Math.max(1, at.length) * 100, 0)}%</b><span>${tx("em volatilidade", "in")} ${RGN()[k].toLowerCase()}${PT() ? "" : " vol"}</span><small>${cont[k]} ${tx("ativos", "assets")}</small></div>`).join("")}</div>
         ${amp && amp.d ? `<div class="term-sub">${tx("Termômetro do mercado: % dos ativos em cada regime", "Market thermometer: % of assets in each regime")}</div><canvas class="rg-ampcv"></canvas>` : ""}
@@ -498,12 +505,13 @@
         <div class="term-foot">${tx("Cada ativo tem o próprio modelo, calibrado no seu último ano: \"alta\" quer dizer volatilidade alta para aquele ativo, não comparada aos outros. Alta amanhã: probabilidade de o próximo pregão estar no regime alto, pela matriz de transição. Clique num ativo para o detalhe (RGM).",
           "Each asset has its own model, calibrated on its last year: \"high\" means high volatility for that asset, not versus others. High tomorrow: probability the next session is in the high regime, from the transition matrix. Click an asset for detail (RGM).")}</div></div>`;
     if (amp && amp.d) {
-      const cv = host.querySelector(".rg-ampcv"), W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      const cv = host.querySelector(".rg-ampcv"); aoMudar(cv, () => {
+      const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
       cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
       const N = amp.d.length, bw = W / N;
       for (let i = 0; i < N; i++) { let y0 = 0; [2, 1, 0].forEach(k => { const h = amp["r" + k][i] / 100 * (H - 12); g.fillStyle = RGC[k]; g.globalAlpha = k === 1 ? 0.55 : 0.8; g.fillRect(i * bw, y0, bw + 0.5, h); y0 += h; }); }
       g.globalAlpha = 1; g.fillStyle = "#8a8f98"; g.font = "10px ui-monospace,Menlo,Consolas,monospace";
-      g.textAlign = "left"; g.fillText(dBR(amp.d[0]), 0, H - 1); g.textAlign = "right"; g.fillText(dBR(amp.d[N - 1]), W, H - 1);
+      g.textAlign = "left"; g.fillText(dBA(amp.d[0]), 0, H - 1); g.textAlign = "right"; g.fillText(dBA(amp.d[N - 1]), W, H - 1); });
     }
     host.querySelectorAll(".rg-hz").forEach(b => b.onclick = e => { e.stopPropagation(); RG_ST.h = b.dataset.hz; rmapFn(host, mk); });
     host.querySelectorAll(".rg-sort").forEach(b => b.onclick = e => { e.stopPropagation(); const k = b.dataset.k; RG_ST.dir = RG_ST.sort === k ? -RG_ST.dir : (k === "tk" || k === "set" ? 1 : -1); RG_ST.sort = k; rmapFn(host, mk); });
@@ -524,7 +532,7 @@
           "As in the original model: calibrated on the previous 60 bars (≈ 5 h of trading) and recalibrated hourly. One fix: each bar's volatility is compared with the same time of day in previous sessions, since the open and close are always busier; otherwise every open would read \"high\". Source: Yahoo, up to 15 min delayed, refreshed every 15 min while the market is open.")}</div></div>`;
     host.querySelectorAll(".rg-icv").forEach(cv => {
       const x = itens[+cv.dataset.i], v = x.v, info = host.querySelector(`.rg-iinfo[data-i="${cv.dataset.i}"]`);
-      info.dataset.base = info.innerHTML = tx("Passe o mouse nas barras.", "Hover the bars.");
+      info.dataset.base = info.innerHTML = tx("Toque ou passe o mouse nas barras.", "Tap or hover the bars.");
       rgDraw(cv, v, v.e, v.p, info, v.t);
     });
   }
@@ -555,14 +563,26 @@
     const [m, d, i] = await Promise.all([get("metrics"), get("dividends"), get("ia_publico")]); return { m, d, i };
   }
   const mk = a => ((a || "").toUpperCase().includes("BR") ? "BR" : (a || "").toUpperCase().includes("GL") ? "GL" : "US");
-  function curva(pts, series, h = 150) {                  // linhas simples em SVG: series = [{k, cor, nome}]
+  // linhas com escala: series = [{k, cor, nome}], base = valor inicial (1 ou 100); o eixo mostra o retorno acumulado.
+  // O SVG estica com o painel; os textos são HTML por cima, então nunca deformam.
+  function passo(faixa, n) { const p = Math.pow(10, Math.floor(Math.log10(faixa / n))), f = faixa / n / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
+  function datasEixo(ds) {                                 // [índice, texto]: anos, meses ou dias, conforme o período
+    const n = ds.length, dias = (Date.parse(ds[n - 1]) - Date.parse(ds[0])) / 864e5, corte = dias > 900 ? 4 : dias > 75 ? 7 : 10, out = [];
+    for (let i = 1; i < n; i++) if (corte === 10 || ds[i].slice(0, corte) !== ds[i - 1].slice(0, corte)) out.push([i, corte === 4 ? ds[i].slice(0, 4) : corte === 7 ? ds[i].slice(5, 7) + "/" + ds[i].slice(2, 4) : PT() ? ds[i].slice(8, 10) + "/" + ds[i].slice(5, 7) : ds[i].slice(5, 10)]);
+    const ok = out.filter(([i]) => i / (n - 1) > 0.03 && i / (n - 1) < 0.97), k = Math.ceil(ok.length / 6);
+    return ok.filter((_, q) => q % k === 0);
+  }
+  function curva(pts, series, base = 1) {
     if (!pts || pts.length < 2) return "";
-    const W = 560, H = h, n = pts.length, vals = [];
-    series.forEach(s => pts.forEach(p => { const v = p[s.k]; if (v != null && isFinite(v)) vals.push(v); }));
-    const lo = Math.min(...vals), hi = Math.max(...vals), y = v => H - 6 - (v - lo) / ((hi - lo) || 1) * (H - 14), x = j => j / (n - 1) * W;
-    const path = k => pts.map((p, j) => p[k] == null ? "" : `${j ? "L" : "M"}${x(j).toFixed(1)},${y(p[k]).toFixed(1)}`).join("");
-    return `<svg class="st-curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img">${series.map(s => `<path d="${path(s.k)}" fill="none" stroke="${s.cor}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`).join("")}</svg>
-      <div class="st-leg">${series.map(s => `<span><i style="background:${s.cor}"></i>${esc(s.nome)}</span>`).join("")}<span class="term-dim">${esc(pts[0].d)} → ${esc(pts[n - 1].d)}</span></div>`;
+    const W = 1000, H = 400, n = pts.length, r = v => (v / base - 1) * 100, vals = [0];
+    series.forEach(s => pts.forEach(p => { const v = p[s.k]; if (v != null && isFinite(v)) vals.push(r(v)); }));
+    let lo = Math.min(...vals), hi = Math.max(...vals); const st = passo((hi - lo) || 1, 5), fg = ((hi - lo) || 1) * 0.05; lo -= fg; hi += fg;
+    const y = v => (hi - v) / (hi - lo) * H, x = j => j / (n - 1) * W, tk = []; for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) tk.push(Math.abs(v) < st / 1e6 ? 0 : v);
+    const path = k => { let a = true; return pts.map((p, j) => { if (p[k] == null) { a = true; return ""; } const c = a ? "M" : "L"; a = false; return `${c}${x(j).toFixed(1)},${y(r(p[k])).toFixed(1)}`; }).join(""); };
+    const xs = datasEixo(pts.map(p => p.d)), ult = k => { for (let j = n - 1; j >= 0; j--) if (pts[j][k] != null) return r(pts[j][k]); return null; };
+    return `<div class="st-leg">${series.map(s => `<span><i style="background:${s.cor}"></i>${esc(s.nome)} <b class="${cls(ult(s.k))}">${pct(ult(s.k), Math.abs(ult(s.k)) < 10 ? 2 : 1)}</b></span>`).join("")}<span class="term-dim">${tx("retorno acumulado", "cumulative return")} · ${esc(pts[0].d)} → ${esc(pts[n - 1].d)}</span></div>
+      <div class="st-cv"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${tx("Retorno acumulado", "Cumulative return")}">${tk.map(v => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? "z" : "g"}"/>`).join("")}${series.slice().reverse().map(s => `<path d="${path(s.k)}" fill="none" stroke="${s.cor}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`).join("")}</svg>
+      ${tk.map(v => `<span class="y" style="top:${(y(v) / H * 100).toFixed(2)}%">${nf(v, st < 1 ? 1 : 0)}%</span>`).join("")}${xs.map(([i, t]) => `<span class="x" style="left:${(i / (n - 1) * 100).toFixed(2)}%">${t}</span>`).join("")}</div>`;
   }
   const MK_NOME = { US: ["EUA", "US"], BR: ["Brasil", "Brazil"], GL: ["Global", "Global"] };
   const mkChips = (fn, ks, cur) => `<div class="term-tools">${ks.map(k => `<button class="term-chip ${k === cur ? "on" : ""}" data-go="${fn} ${k}">${tx(...MK_NOME[k])}</button>`).join("")}</div>`;
@@ -575,7 +595,7 @@
     const h = x => x && x.headline || {};
     const ia = k => i && i.livros && i.livros[k] && i.livros[k].metricas;
     host.innerHTML = `<div class="term-scroll"><p class="term-hint">${tx("Todas as estratégias Seven7 num lugar. Clique no código para abrir o detalhe. Regras fixas, nenhuma decisão no improviso.", "Every Seven7 strategy in one place. Click a code to open the detail. Fixed rules, no improvised decisions.")}</p>
-      <table class="term-table"><thead><tr><th>${tx("Função", "Function")}</th><th>${tx("Estratégia", "Strategy")}</th><th class="num">${tx("Ret. a.a.", "CAGR")}</th><th class="num">Sharpe</th><th class="num">Vol</th><th class="num">${tx("Queda máx.", "Max DD")}</th></tr></thead><tbody>
+      <table class="term-table st-tab"><thead><tr><th>${tx("Função", "Function")}</th><th>${tx("Estratégia", "Strategy")}</th><th class="num">${tx("Ret. a.a.", "CAGR")}</th><th class="num">Sharpe</th><th class="num">Vol</th><th class="num">${tx("Queda máx.", "Max DD")}</th></tr></thead><tbody>
       ${["US", "BR"].filter(k => B[k]).map(k => row(`M3 ${k}`, `Markov 3 · ${k === "BR" ? tx("ações Brasil", "Brazil stocks") : tx("ações EUA", "US stocks")}`, esc(B[k].label || ""), pct(h(B[k]).cagr), nf(h(B[k]).sharpe), nf(h(B[k]).ann_vol, 1) + "%", "-" + nf(Math.abs(h(B[k]).max_dd), 1) + "%")).join("")}
       ${m.combined ? row("M3 GL", tx("Markov 3 · global 50/50", "Markov 3 · global 50/50"), "US + BR", pct(h(m.combined).cagr), nf(h(m.combined).sharpe), nf(h(m.combined).ann_vol, 1) + "%", "-" + nf(Math.abs(h(m.combined).max_dd), 1) + "%") : ""}
       ${d && d.markets ? ["BR", "US"].filter(k => d.markets[k]).map(k => { const x = d.markets[k].headline || {}; return row(`DIV ${k}`, tx("Carteira de Dividendos", "Dividend portfolio") + ` · ${k}`, tx(`renda de ${nf(x.yield_on_cost_pct, 1)}% ao ano sobre o custo`, `${nf(x.yield_on_cost_pct, 1)}% yearly income on cost`), tx(`${pct(x.total_return_drip_pct, 0)} em ${d.markets[k].years} a`, `${pct(x.total_return_drip_pct, 0)} in ${d.markets[k].years} y`), "—", "—", "—"); }).join("") : ""}
@@ -590,7 +610,7 @@
     if (!b) { host.innerHTML = `<div class="term-empty">${tx("Sem dados do Markov 3.", "No Markov 3 data.")}</div>`; return; }
     const H = b.headline || {}, tr = b.track_record || {}, mr = b.monthly_returns;
     let anos = "";
-    if (mr && mr.years) anos = `<div class="term-sub">${tx("Retorno por ano", "Return by year")}</div><table class="term-table"><tbody><tr>${mr.years.map((y, j) => { const v = mr.table[j].reduce((acc, r) => acc * (1 + r / 100), 1) * 100 - 100; return `<td class="num"><small class="term-dim">${y}</small><br><span class="${cls(v)}">${pct(v, 1)}</span></td>`; }).join("")}</tr></tbody></table>`;
+    if (mr && mr.years) anos = `<div class="term-sub">${tx("Retorno por ano", "Return by year")}</div><div class="st-anos">${mr.years.map((y, j) => { const v = mr.table[j].reduce((acc, r) => acc * (1 + r / 100), 1) * 100 - 100; return `<div><small>${y}</small><b class="${cls(v)}">${pct(v, 1)}</b></div>`; }).join("")}</div>`;
     host.innerHTML = `${mkChips("M3", ["US", "BR", "GL"], k)}<div class="term-scroll"><div class="term-sub">Markov 3 · ${esc(b.label || k)}${b.period ? ` <small class="term-dim">${esc(b.period.start)} → ${esc(b.period.end)}</small>` : ""}</div>
       <div class="st-kpis">${kpi(tx("Ret. a.a.", "CAGR"), pct(H.cagr), cls(H.cagr))}${kpi("Sharpe", nf(H.sharpe))}${kpi(tx("Volatilidade", "Volatility"), nf(H.ann_vol, 1) + "%")}${kpi(tx("Queda máx.", "Max DD"), "-" + nf(Math.abs(H.max_dd), 1) + "%", "dn")}
         ${H.beta_mkt != null ? kpi(tx("Beta ao mercado", "Market beta"), nf(H.beta_mkt)) : ""}${tr.win_rate != null ? kpi(tx("Acerto", "Win rate"), nf(tr.win_rate, 1) + "%") : ""}${tr.total_trades ? kpi(tx("Operações", "Trades"), nf(tr.total_trades, 0)) : ""}</div>
@@ -603,8 +623,8 @@
     const H = x.headline || {}, sal = Object.entries(x.salary_by_year || {}), mx = Math.max(...sal.map(([, v]) => v || 0), 1);
     host.innerHTML = `${mkChips("DIV", ["BR", "US"], k)}<div class="term-scroll"><div class="term-sub">${tx("Carteira de Dividendos", "Dividend portfolio")} · ${k} <small class="term-dim">${x.years} ${tx("anos", "years")}</small></div>
       <div class="st-kpis">${kpi(tx("Renda sobre o custo", "Yield on cost"), nf(H.yield_on_cost_pct, 2) + "%", "up")}${kpi(tx("Retorno reinvestindo", "Return reinvested"), pct(H.total_return_drip_pct, 0), cls(H.total_return_drip_pct))}${kpi(tx("Retorno sacando a renda", "Return taking income"), pct(H.total_return_income_pct, 0))}${kpi(tx(`Renda/ano por ${x.currency} 100 mil`, `Income/yr per ${x.currency}100k`), x.currency + " " + nf(H.annual_income_per_100k, 0))}</div>
-      <div class="term-sub">${tx("Dividendos recebidos por ano", "Dividends received per year")}</div>
-      <div class="st-bars">${sal.map(([y, v]) => `<div title="${y}: ${x.currency} ${nf(v, 0)}"><i style="height:${Math.max(2, v / mx * 100)}%"></i><small>${y.slice(2)}</small></div>`).join("")}</div>
+      <div class="term-sub">${tx("Dividendos recebidos por ano", "Dividends received per year")} <small class="term-dim">${x.currency}</small></div>
+      <div class="st-bars">${sal.map(([y, v]) => `<div title="${y}: ${x.currency} ${nf(v, 0)}"><em>${v >= 1000 ? nf(v / 1000, 1) + tx("k", "k") : nf(v, 0)}</em><i style="height:${Math.max(2, v / mx * 100)}%"></i><small>${y}</small></div>`).join("")}</div>
       <table class="term-table"><thead><tr><th>${tx("Comparação no período", "Comparison over the period")}</th><th class="num">${tx("Retorno", "Return")}</th></tr></thead><tbody>
       <tr><td>${tx("Carteira (reinvestindo)", "Portfolio (reinvested)")}</td><td class="num up">${pct(H.total_return_drip_pct, 1)}</td></tr>
       ${(x.benchmarks || []).map(b => `<tr><td>${esc(b.label)}</td><td class="num">${b.ret == null ? "—" : pct(b.ret, 1)}</td></tr>`).join("")}</tbody></table>
@@ -629,7 +649,7 @@
     const M = L.metricas || {}, c = (L.curva || []).map(p => ({ d: p.d, nav: p.nav / (L.capital || 1) * 100, bench: p.bench, cdi: p.cdi }));
     host.innerHTML = `${mkChips("IA", ["US", "BR"], k)}<div class="term-scroll"><div class="term-sub">${esc(L.nome)} <small class="term-dim">${tx("desde", "since")} ${esc(L.inicio)} · ${M.pregoes} ${tx("pregões", "sessions")}</small></div>
       <div class="st-kpis">${kpi(tx("Resultado", "Return"), pct(M.retorno_pct), cls(M.retorno_pct))}${kpi(esc(L.bench_nome), pct(M.bench_pct), cls(M.bench_pct))}${M.cdi_pct != null ? kpi("CDI", pct(M.cdi_pct)) : ""}${kpi(tx("Queda máx.", "Max DD"), nf(M.max_dd_pct, 1) + "%", "dn")}${kpi(tx("Caixa", "Cash"), nf(M.caixa_pct, 1) + "%")}${kpi(tx("Posições", "Positions"), M.n_posicoes)}</div>
-      ${curva(c, [{ k: "nav", cor: "var(--t-amber)", nome: tx("Carteira de IA", "AI portfolio") }, { k: "bench", cor: "var(--t-dim)", nome: L.bench_nome }].concat(L.moeda === "BRL" ? [{ k: "cdi", cor: "var(--t-blue)", nome: "CDI" }] : []), 130)}
+      ${curva(c, [{ k: "nav", cor: "var(--t-amber)", nome: tx("Carteira de IA", "AI portfolio") }, { k: "bench", cor: "var(--t-dim)", nome: L.bench_nome }].concat(L.moeda === "BRL" ? [{ k: "cdi", cor: "var(--t-blue)", nome: "CDI" }] : []), 100)}
       <p class="term-hint">${esc(L.regras)} ${tx(`Alfa só é medido depois de ${M.min_pregoes_alfa} pregões.`, `Alpha is measured only after ${M.min_pregoes_alfa} sessions.`)} <a href="carteira-ia.html">${tx("Posições, teses e relatos", "Positions, theses and reports")} →</a></p></div>`;
   }
 
@@ -655,13 +675,14 @@
     let rect = "", j = 0;
     while (j < n) { let k = j; while (k + 1 < n && rr[k + 1] === rr[j]) k++; rect += `<rect x="${(j / n * W).toFixed(2)}" y="0" width="${((k - j + 1) / n * W).toFixed(2)}" height="${Hh}" fill="${CR_COR[+rr[j]]}" opacity=".32"><title>${esc(d[j])} → ${esc(d[k])}: ${esc(en[+rr[j]])}</title></rect>`; j = k + 1; }
     const path = sp.map((v, q) => v == null ? "" : `${q ? "L" : "M"}${(q / (n - 1) * W).toFixed(1)},${(Hh - 4 - (v - lo) / ((hi - lo) || 1) * (Hh - 10)).toFixed(1)}`).join("");
-    const faixa = `<svg class="cr-band" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="${tx("Regime de crédito por dia com o SPY", "Credit regime by day with SPY")}">${rect}<path d="${path}" fill="none" stroke="var(--t-ink)" stroke-width="1.3" vector-effect="non-scaling-stroke"/></svg>
+    const eixoSpy = (() => { const st = passo((hi - lo) || 1, 4), o = []; for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) o.push(`<span class="y" style="top:${((Hh - 4 - (v - lo) / ((hi - lo) || 1) * (Hh - 10)) / Hh * 100).toFixed(2)}%">${nf(v, 0)}</span>`); return o.join("") + datasEixo(d).map(([i, t]) => `<span class="x" style="left:${(i / (n - 1) * 100).toFixed(2)}%">${t}</span>`).join(""); })();
+    const faixa = `<div class="st-cv cr-cv"><svg class="cr-band" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="${tx("Regime de crédito por dia com o SPY", "Credit regime by day with SPY")}">${rect}<path d="${path}" fill="none" stroke="var(--t-ink)" stroke-width="1.3" vector-effect="non-scaling-stroke"/></svg>${eixoSpy}</div>
       <div class="st-leg">${N.map((x, q) => `<span><i style="background:${CR_COR[q]}"></i>${esc(en[q])}</span>`).join("")}<span><i style="background:var(--t-ink)"></i>SPY</span><span class="term-dim">${esc(d[0])} → ${esc(d[n - 1])}</span></div>`;
     const pr = N.map((x, q) => `<div class="cr-p"><span>${esc(en[q])}</span><i><b style="width:${Math.max(0.5, (A.probs[x] || 0) * 100)}%;background:${CR_COR[q]}"></b></i><em>${nf((A.probs[x] || 0) * 100, 0)}%</em></div>`).join("");
     const dep = (D.depois || []).map(x => `<tr><td><i class="cr-dot" style="background:${CR_COR[ix(x.regime)]}"></i>${esc(nm(x.regime))}</td><td class="num">${nf(x.vol, 1)}%</td><td class="num">${nf(x.p_queda10, 1)}%</td><td class="num">${nf(x.queda, 1)}%</td><td class="num ${cls(x.ret)}">${pct(x.ret, 1)}</td><td class="num term-dim">${nf(x.dias, 0)}</td></tr>`).join("");
     const ev = (D.eventos || []).map(e => `<tr><td>${esc(e.nome)}</td><td>${esc(nm(e.esperado))}</td><td>${esc(nm(e.dominante))}</td><td class="num ${e.dominante === e.esperado ? "up" : "dn"}">${e.pct_esperado}%</td></tr>`).join("");
     const T = D.teste || {}, R = T.regra || {}, S = T.spy || {};
-    const cv = T.curva ? curva(T.curva.d.map((x, q) => ({ d: x, a: T.curva.regra[q], b: T.curva.spy[q] })), [{ k: "a", cor: "var(--t-amber)", nome: tx("Regra do paper", "Paper's rule") }, { k: "b", cor: "var(--t-dim)", nome: "SPY" }], 120) : "";
+    const cv = T.curva ? curva(T.curva.d.map((x, q) => ({ d: x, a: T.curva.regra[q], b: T.curva.spy[q] })), [{ k: "a", cor: "var(--t-amber)", nome: tx("Regra do paper", "Paper's rule") }, { k: "b", cor: "var(--t-dim)", nome: "SPY" }]) : "";
     const M = D.transicao, mat = M ? `<table class="term-table cr-mat"><thead><tr><th>${tx("de \\ para", "from \\ to")}</th>${M.ordem.map(x => `<th class="num">${esc(nm(x))}</th>`).join("")}</tr></thead><tbody>${M.m.map((row, q) => `<tr><td>${esc(nm(M.ordem[q]))}</td>${row.map((v, k) => `<td class="num ${q === k ? "up" : v > 0 ? "" : "term-dim"}">${nf(v * 100, 1)}%</td>`).join("")}</tr>`).join("")}</tbody></table>` : "";
     const q = ix(A.regime);
     host.innerHTML = `<div class="term-scroll">
@@ -1012,8 +1033,8 @@
   function help(host) {
     host.innerHTML = `<div class="term-scroll"><p class="term-hint">${tx("Comece pela sua carteira: <b>PHLT</b> (nota e exames), <b>PRSK</b> (quem carrega o risco), <b>OPT</b> (pesos sugeridos), <b>REG</b> (regime do mercado), <b>RMAP</b> e <b>PETR4 RGM</b> (regimes de volatilidade). Para o mercado: <b>PETR4 GP</b>, <b>AAPL FA</b>, <b>TOP</b>, <b>ECO BR</b>. Um ativo sozinho abre o gráfico. Atalhos: <b>/</b> foca a barra · <b>Alt+1…4</b> escolhe o painel · <b>Esc</b> sai.",
       "Start with your portfolio: <b>PHLT</b> (score and tests), <b>PRSK</b> (who carries the risk), <b>OPT</b> (suggested weights), <b>REG</b> (market regime), <b>RMAP</b> and <b>PETR4 RGM</b> (volatility regimes). For markets: <b>PETR4 GP</b>, <b>AAPL FA</b>, <b>TOP</b>, <b>ECO BR</b>. A ticker alone opens the chart. Keys: <b>/</b> command bar · <b>Alt+1…4</b> pick panel · <b>Esc</b> leave.")}</p>
-      ${[8, 6, 7, 5, 0, 1, 2, 3, 4].map(gi => [GROUPS[gi], gi]).map(([g, gi]) => `<div class="term-sub">${tx(g[0], g[1])}</div><table class="term-table term-help"><tbody>${Object.entries(FN).filter(([, f]) => f.g === gi)
-        .map(([k, f]) => `<tr><td><a class="term-tk" data-go="${f.t ? "PETR4 " : ""}${k}">${k}</a></td><td>${tx(f.n[0], f.n[1])}</td><td class="term-dim">${f.t ? tx("&lt;ativo&gt; ", "&lt;ticker&gt; ") + k : k + (f.a ? " [" + f.a + "]" : "")}</td></tr>`).join("")}</tbody></table>`).join("")}
+      <div class="help-g">${[8, 6, 7, 5, 0, 1, 2, 3, 4].map(gi => [GROUPS[gi], gi]).map(([g, gi]) => `<section><div class="term-sub">${tx(g[0], g[1])}</div><table class="term-table term-help"><tbody>${Object.entries(FN).filter(([, f]) => f.g === gi)
+        .map(([k, f]) => `<tr><td><a class="term-tk" data-go="${f.t ? "PETR4 " : ""}${k}">${k}</a></td><td>${tx(f.n[0], f.n[1])}</td><td class="term-dim">${f.t ? tx("&lt;ativo&gt; ", "&lt;ticker&gt; ") + k : k + (f.a ? " [" + f.a + "]" : "")}</td></tr>`).join("")}</tbody></table></section>`).join("")}</div>
       <p class="term-foot">${tx("Limitações: cotações com atraso (B3 15 min; EUA conforme a fonte), notícias como manchete + link para o veículo, sem chat nem envio de ordens. Bolsa inteira e balanços vêm do TradingView.",
         "Limits: delayed quotes (B3 15 min; US per source), news as headline + link to the outlet, no chat or order entry. Whole-exchange data and financials come from TradingView.")}</p></div>`;
   }

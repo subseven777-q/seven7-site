@@ -1242,7 +1242,7 @@ body.term-full{overflow:hidden}
 .term-table th{color:var(--t-dim);font-weight:600;text-align:left;border-bottom:1px solid var(--t-line);padding:3px 6px}
 .term-table td{padding:3px 6px;border-bottom:1px solid #15181d}.term-table tr:hover td{background:#12151a}
 .term-table .num{text-align:right}.term-table small{color:var(--t-dim)}
-.term-help td:first-child{width:70px}.term-dim{color:var(--t-dim)}
+.term-help{table-layout:fixed}.term-help td:first-child{width:78px}.term-help td:last-child{width:34%}.term-dim{color:var(--t-dim)}
 .term .up{color:var(--t-up)}.term .dn{color:var(--t-dn)}
 .term-tk{color:var(--t-amber)!important;font-weight:700;cursor:pointer}
 .term-st{padding:0 5px;border:1px solid var(--t-line)}.term-st.up{border-color:var(--t-up)}
@@ -1261,7 +1261,7 @@ body.term-full{overflow:hidden}
 .tn-t{color:var(--t-dim);flex:0 0 42px}.tn-s{flex:0 0 92px;font-size:11px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tn-BR{color:#3ddc84}.tn-GLOBAL{color:var(--t-blue)}.tn-BC{color:#c792ea}
 .term-news a{color:var(--t-ink)}.term-news a:hover{color:var(--t-amber)}
-.term-curve{width:100%;max-height:260px}.term-curve .g{stroke:#222}.term-curve text{fill:var(--t-dim);font-size:10px}
+.term-curve{width:100%;display:block}.term-curve .g{stroke:#222}.term-curve text{fill:var(--t-dim);font-size:10px}
 .term-curve path{fill:none;stroke-width:2}.term-curve .hoje{stroke:var(--t-amber)}.term-curve .ant{stroke:#555;stroke-dasharray:4 3}
 .term-curve circle{fill:var(--t-amber)}
 .term-legend{display:flex;gap:14px;font-size:11px}.term-legend .hoje{color:var(--t-amber)}.term-legend .ant{color:#888}
@@ -2148,10 +2148,14 @@ ol.lab-how li .lab-h3::before{content:counter(passo) ". "}
 .st-k{background:#0f1217;border:1px solid var(--t-line);padding:6px 10px;min-width:92px}
 .st-k small{display:block;color:var(--t-dim);font-size:11px}.st-k b{font-size:16px;font-variant-numeric:tabular-nums}
 .st-k b.up{color:var(--t-up)}.st-k b.dn{color:var(--t-dn)}
-.st-curve{width:100%;height:150px;display:block;background:#07090b;border:1px solid var(--t-line)}
+.st-cv{position:relative;height:150px;margin:0 46px 24px 0;background:#07090b;border:1px solid var(--t-line)}
+.st-cv svg{display:block;width:100%;height:100%}.st-cv line{stroke:#1a1f27;vector-effect:non-scaling-stroke}.st-cv line.z{stroke:#4a525e}
+.st-cv span{position:absolute;color:var(--t-dim);font-size:11px;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.st-cv .y{left:calc(100% + 6px);transform:translateY(-50%)}.st-cv .x{top:calc(100% + 6px);transform:translateX(-50%)}
+.term-panel.max .st-cv{height:min(48vh,460px)}
 .st-leg{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--t-dim);margin:4px 0 8px}.st-leg i{display:inline-block;width:10px;height:3px;margin-right:5px;vertical-align:3px}
 .st-bars{display:flex;align-items:flex-end;gap:4px;height:110px;margin:4px 0 10px;border-bottom:1px solid var(--t-line)}
-.st-bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.st-bars em{font-style:normal;font-size:10px;color:var(--t-ink);margin-bottom:2px;white-space:nowrap}.st-bars div{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
 .st-bars i{display:block;width:100%;background:var(--t-amber);opacity:.85}.st-bars small{color:var(--t-dim);font-size:10px;margin-top:2px}
 /* Home: o que tem no Terminal */
 .tm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
@@ -2174,7 +2178,7 @@ ol.lab-how li .lab-h3::before{content:counter(passo) ". "}
 .cr-p{display:grid;grid-template-columns:88px 1fr 40px;align-items:center;gap:8px;font-size:12px}
 .cr-p i{display:block;height:9px;background:#151a20}.cr-p i b{display:block;height:100%}
 .cr-p em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
-.cr-band{width:100%;height:120px;display:block;background:#07090b;border:1px solid var(--t-line);margin-top:6px}
+.cr-cv{height:120px;margin-top:6px}
 .cr-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
 .cr-mat td,.cr-mat th{font-size:11px}
 @media (max-width:700px){.cr-top{grid-template-columns:1fr}}
@@ -2230,3 +2234,35 @@ ol.lab-how li .lab-h3::before{content:counter(passo) ". "}
 .vs-kpis .st-k{flex-basis:42%}.vs-busca{margin-left:0;flex:1 1 100%}.vs-busca input{width:100%;font-size:16px}
 .vs-op{display:none}.vs-lista td,.vs-lista th{padding:4px 3px}}
 .term-table .term-tk.on{color:var(--t-amber);text-decoration:underline}
+
+/* ---- Terminal em tela cheia: o espaço extra vira gráfico maior e leitura melhor, não tabela esticada ---- */
+.st-anos{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;margin:4px 0 10px}
+.st-anos div{border:1px solid var(--t-line);padding:4px 8px;background:#0e1114}.st-anos small{display:block;color:var(--t-dim);font-size:11px}.st-anos b{font-variant-numeric:tabular-nums}
+.term-panel.max .cr-cv{height:min(38vh,380px)}
+.term-panel.max .st-bars{height:min(32vh,300px)}.term-panel.max .st-bars em,.term-panel.max .st-bars small{font-size:12px}
+.term-panel.max .rg-ampcv{height:140px}
+.term-panel.max .term-hint,.term-panel.max .term-foot,.term-panel.max .reg-txt,.term-panel.max .term-list li,.term-panel.max .rg-hip{max-width:96ch}
+.rg-cv{touch-action:pan-y}
+@media (min-width:900px){
+  .term-panel.max .term-scroll>.term-table:not(.rg-tb):not(.sx-tb):not(.tt-larga):not([class*="vs-"]){width:auto;min-width:min(100%,760px)}
+  .term-panel.max .term-table:not([class*="vs-"]) td,.term-panel.max .term-table:not([class*="vs-"]) th{font-size:14px;padding-top:5px;padding-bottom:5px}
+  .term-panel.max .term-table td small{font-size:12px}
+  .term-panel.max .term-hint{font-size:14px;line-height:1.6}
+  .term-panel.max .reg-blk{padding:16px 18px}.term-panel.max .reg-txt{font-size:14px}.term-panel.max .reg-tb td.num{font-size:19px}
+  .term-panel.max .term-tiles{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}.term-panel.max .term-tile{padding:12px 14px}
+  .term-panel.max .tt-v{font-size:26px}.term-panel.max .tt-l,.term-panel.max .tt-s{font-size:12px}
+  .term-panel.max .st-k{padding:9px 16px;min-width:116px}.term-panel.max .st-k b{font-size:20px}.term-panel.max .st-k small{font-size:12px}
+  .term-panel.max .rg-doc{columns:2;column-gap:48px;max-width:1320px}.term-panel.max .rg-doc p,.term-panel.max .rg-doc li{font-size:13.5px}
+  .term-panel.max .rg-doc .term-sub{break-after:avoid}.term-panel.max .rg-doc p,.term-panel.max .rg-doc li{break-inside:avoid}
+  .term-panel.max .help-g{columns:2;column-gap:40px}.help-g section{break-inside:avoid}
+}
+@media (max-width:720px){
+  .rg-tb th:nth-child(2),.rg-tb td:nth-child(2){display:none}                        /* RMAP: sem a coluna Setor */
+  .rg-tb td:first-child small{display:none}.rg-tb td,.rg-tb th{padding-left:4px;padding-right:4px;font-size:12px}
+  .sx-tb th:first-child,.sx-tb td:first-child{position:sticky;left:0;z-index:1;background:var(--t-panel);box-shadow:6px 0 6px -4px #000}
+  .st-tab th:nth-child(5),.st-tab td:nth-child(5):not([colspan]){display:none}       /* STRAT: sem Vol (está no detalhe) */
+  .st-tab td,.st-tab th{padding-left:4px;padding-right:4px;font-size:12px}
+  .st-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}.st-k{min-width:0}
+  .term-panel.max .st-cv{height:34vh}
+  .st-bars em{display:none}.term-panel.max .st-bars em{display:block;font-size:9px}
+}
