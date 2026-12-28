@@ -701,97 +701,141 @@
         "Source: Polavarapu, S. (2026), \"Cross-Asset Market Regime Detection Using Hidden Markov Models\", Kroniq Research, v0.7. Independent Seven7 replication, not affiliated with Kroniq. Data: Yahoo (SPY, TLT, GLD, VIX) and FRED (BAA10Y, DGS3MO). Not investment advice.")} <a class="term-tk" data-go="REG">REG</a> · <a class="term-tk" data-go="RGD">RGD</a></p></div>`;
   }
 
-  // ---------------- SUPERFÍCIE DE VOLATILIDADE (VSUR): foto do vol_surface da IBKR (data/volsup.json, ATRASADO) ----------------
+  // ---------------- SUPERFÍCIE DE VOLATILIDADE (VSUR): EUA = foto da IBKR (atrasada) · BR = fechamento da B3 ----------------
   let VSD = null, VSD_T = 0;
-  function vsCor(v, lo, hi) {                        // azul (vol baixa) → âmbar → vermelho (vol alta)
-    if (v == null) return "#0f1217";
-    const t = Math.max(0, Math.min(1, (v - lo) / ((hi - lo) || 1)));
-    const c = t < .5 ? [[76, 195, 255], [255, 176, 0]] : [[255, 176, 0], [255, 77, 94]], u = t < .5 ? t * 2 : (t - .5) * 2;
-    return `rgb(${c[0].map((x, i) => Math.round(x + (c[1][i] - x) * u)).join(",")})`;
-  }
-  // escala "magma" (a do matplotlib no vídeo), começando acima do preto para aparecer no fundo escuro
-  const MAGMA = [[.0, [40, 11, 84]], [.25, [101, 26, 128]], [.5, [183, 55, 121]], [.75, [251, 136, 97]], [1, [252, 253, 191]]];
+  const VSV = { az: -0.62, el: 0.42 };               // ângulo escolhido pelo usuário: sobrevive à atualização do painel
+  // escala "magma" (a do matplotlib no vídeo), começando acima do preto para aparecer no fundo escuro; a mesma no 3D e na grade
+  const MAGMA = [[.0, [62, 18, 112]], [.25, [116, 32, 129]], [.5, [187, 58, 118]], [.75, [251, 136, 97]], [1, [252, 253, 191]]];
   function magma(t) {
     t = Math.max(0, Math.min(1, t)); let k = 0; while (k < MAGMA.length - 2 && t > MAGMA[k + 1][0]) k++;
     const [t0, a] = MAGMA[k], [t1, b] = MAGMA[k + 1], u = (t - t0) / (t1 - t0);
     return a.map((x, i) => Math.round(x + (b[i] - x) * u));
   }
-  // superfície 3D em canvas: x = strike, y = vencimento, z = vol implícita; arraste para girar
-  function vsSurface(cv, X, G, tip) {
+  const vsRgb = (v, lo, hi) => `rgb(${magma((v - lo) / ((hi - lo) || 1)).join(",")})`;
+  const vsDm = s => { const d = String(s).replace(/-/g, ""); return PT() ? `${d.slice(6, 8)}/${d.slice(4, 6)}` : `${d.slice(4, 6)}/${d.slice(6, 8)}`; };
+  const vsHoje = br => new Date().toLocaleDateString("en-CA", { timeZone: br ? "America/Sao_Paulo" : "America/New_York" });
+  const vsDias = (exp, hoje) => Math.round((Date.UTC(+exp.slice(0, 4), +exp.slice(4, 6) - 1, +exp.slice(6, 8)) - Date.parse(hoje + "T00:00:00Z")) / 864e5);
+  // marcas redondas entre a e b (cerca de n)
+  function vsTick(a, b, n) {
+    const st = (b - a) / n; if (!(st > 0)) return [a];
+    const m = Math.pow(10, Math.floor(Math.log10(st))), s = [1, 2, 2.5, 5, 10].map(q => q * m).find(q => q >= st * 0.999) || st, out = [];
+    for (let v = Math.ceil(a / s - 1e-9) * s; v <= b + 1e-9; v += s) out.push(v);
+    return out;
+  }
+  const vsDec = t => (t.length > 1 && Math.abs(t[1] - t[0] - Math.round(t[1] - t[0])) > 1e-6 ? 1 : 0);
+  // superfície 3D em canvas: x = strike, y = vencimento (espaçado pela raiz do prazo), z = vol implícita; arraste para girar
+  function vsSurface(cv, X, G, tip, sel) {
     const E = X.exps, nx = G.length, ny = E.length, all = E.flatMap(e => e.grade.filter(v => v != null));
     const zlo = Math.min(...all), zhi = Math.max(...all), zr = (zhi - zlo) || 1;
-    let az = -0.62, el = 0.42, pts = [];
-    const exd = e => `${e.exp.slice(6, 8)}/${e.exp.slice(4, 6)}`;
+    const rd = E.map(e => Math.sqrt(Math.max(e.dias, 0) + 0.5)), r0 = rd[0], r1 = rd[ny - 1];
+    const gx = i => i / (nx - 1) * 2 - 1, gy = j => (ny < 2 ? 0 : (rd[j] - r0) / ((r1 - r0) || 1) * 2 - 1), gz = v => (v - zlo) / zr;
+    const kx = k => (k / X.spot - G[0]) / (G[nx - 1] - G[0]) * 2 - 1;
+    const SUB = 4;                                      // cada célula vira 4×4: a cor segue o valor, não a média da célula
+    let pts = [];
     function draw() {
       const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
       cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-      const ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el), ZH = 1.9;
+      const ca = Math.cos(VSV.az), sa = Math.sin(VSV.az), ce = Math.cos(VSV.el), se = Math.sin(VSV.el), ZH = 1.7, peq = W < 420, fs = peq ? 10 : 12;
       const P0 = (x, y, z) => { const xr = x * ca - y * sa, yr = x * sa + y * ca; return [xr, -z * ce * ZH - yr * se, yr * ce - z * se]; };
-      const cs = []; [-1.15, 1.15].forEach(x => [-1.15, 1.15].forEach(y => [0, 1].forEach(z => cs.push(P0(x, y, z)))));
+      const cs = []; [-1, 1].forEach(x => [-1, 1].forEach(y => [0, 1].forEach(z => cs.push(P0(x, y, z)))));
       const bx0 = Math.min(...cs.map(p => p[0])), bx1 = Math.max(...cs.map(p => p[0])), by0 = Math.min(...cs.map(p => p[1])), by1 = Math.max(...cs.map(p => p[1]));
-      const ml = 48, mr = 44, mt = 10, mb = 22, sc = Math.min((W - ml - mr) / (bx1 - bx0), (H - mt - mb) / (by1 - by0));
-      const cx = ml + ((W - ml - mr) - (bx1 - bx0) * sc) / 2 - bx0 * sc, cy = mt + ((H - mt - mb) - (by1 - by0) * sc) / 2 - by0 * sc;
-      const P = (x, y, z) => { const q = P0(x, y, z); return [cx + q[0] * sc, cy + q[1] * sc, q[2]]; };
-      const gx = i => i / (nx - 1) * 2 - 1, gy = j => (ny < 2 ? 0 : j / (ny - 1) * 2 - 1), gz = v => (v - zlo) / zr;
+      const barra = peq ? 40 : 58, ml = peq ? 40 : 58, mr = barra + (peq ? 50 : 56), mt = 14, mb = peq ? 34 : 42;
+      const sx = (W - ml - mr) / (bx1 - bx0), sy = Math.min((H - mt - mb) / (by1 - by0), sx * 1.25), sX = Math.min(sx, sy * 1.45);   // ocupa a largura sem deformar demais
+      const cx = ml + ((W - ml - mr) - (bx1 - bx0) * sX) / 2 - bx0 * sX, cy = mt + ((H - mt - mb) - (by1 - by0) * sy) / 2 - by0 * sy;
+      const P = (x, y, z) => { const q = P0(x, y, z); return [cx + q[0] * sX, cy + q[1] * sy, q[2]]; };
+      const ln = (a, b) => { c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); };
+      const backX = P(1, 0, 0)[2] > P(-1, 0, 0)[2] ? 1 : -1, backY = P(0, 1, 0)[2] > P(0, -1, 0)[2] ? 1 : -1, frontX = -backX, frontY = -backY;
+      const zt = vsTick(zlo, zhi, 5), xt = vsTick(G[0] * X.spot, G[nx - 1] * X.spot, peq ? 4 : 6), xd = vsDec(xt), zd = vsDec(zt.map(v => v * 100));
       // chão e paredes do fundo
-      c.lineWidth = 1; c.strokeStyle = "rgba(255,255,255,.09)"; c.fillStyle = "rgba(255,255,255,.025)";
+      c.lineWidth = 1; c.strokeStyle = "rgba(255,255,255,.16)"; c.fillStyle = "rgba(255,255,255,.028)";
       const quad = q => { c.beginPath(); q.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fill(); c.stroke(); };
-      const backX = P(1, 0, 0)[2] > P(-1, 0, 0)[2] ? 1 : -1, backY = P(0, 1, 0)[2] > P(0, -1, 0)[2] ? 1 : -1;
       quad([P(-1, -1, 0), P(1, -1, 0), P(1, 1, 0), P(-1, 1, 0)]);
       quad([P(backX, -1, 0), P(backX, 1, 0), P(backX, 1, 1), P(backX, -1, 1)]);
       quad([P(-1, backY, 0), P(1, backY, 0), P(1, backY, 1), P(-1, backY, 1)]);
-      c.beginPath();
-      for (let t = 0; t <= 4; t++) { const z = t / 4; [[P(backX, -1, z), P(backX, 1, z)], [P(-1, backY, z), P(1, backY, z)]].forEach(([a, b]) => { c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); }); }
-      for (let i = 0; i < nx; i += 4) { const a = P(gx(i), -1, 0), b = P(gx(i), 1, 0); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); }
-      for (let j = 0; j < ny; j++) { const a = P(-1, gy(j), 0), b = P(1, gy(j), 0); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); }
+      c.strokeStyle = "rgba(255,255,255,.08)"; c.beginPath();
+      zt.forEach(v => { const z = gz(v); ln(P(backX, -1, z), P(backX, 1, z)); ln(P(-1, backY, z), P(1, backY, z)); });
+      xt.forEach(k => { ln(P(kx(k), -1, 0), P(kx(k), 1, 0)); ln(P(kx(k), backY, 0), P(kx(k), backY, 1)); });
+      E.forEach((e, j) => { ln(P(-1, gy(j), 0), P(1, gy(j), 0)); ln(P(backX, gy(j), 0), P(backX, gy(j), 1)); });
       c.stroke();
-      // faces, do fundo para a frente
-      const faces = [];
+      // faces, do fundo para a frente; as linhas da malha e do vencimento escolhido entram na mesma fila (somem atrás da superfície)
+      const fila = [];
       for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
         const v = [E[j].grade[i], E[j].grade[i + 1], E[j + 1].grade[i + 1], E[j + 1].grade[i]]; if (v.some(x => x == null)) continue;
-        const q = [P(gx(i), gy(j), gz(v[0])), P(gx(i + 1), gy(j), gz(v[1])), P(gx(i + 1), gy(j + 1), gz(v[2])), P(gx(i), gy(j + 1), gz(v[3]))];
-        faces.push({ q, d: q.reduce((s, p) => s + p[2], 0) / 4, t: (v.reduce((s, x) => s + x, 0) / 4 - zlo) / zr });
+        const val = (u, w) => (v[0] * (1 - u) + v[1] * u) * (1 - w) + (v[3] * (1 - u) + v[2] * u) * w;
+        const pt = (u, w) => P(gx(i + u), gy(j) + (gy(j + 1) - gy(j)) * w, gz(val(u, w)));
+        for (let a = 0; a < SUB; a++) for (let b = 0; b < SUB; b++) {
+          const u0 = a / SUB, u1 = (a + 1) / SUB, w0 = b / SUB, w1 = (b + 1) / SUB, q = [pt(u0, w0), pt(u1, w0), pt(u1, w1), pt(u0, w1)], bd = [];
+          if (!a) bd.push([q[0], q[3]]); if (!b) bd.push([q[0], q[1]]); if (a === SUB - 1 && i === nx - 2) bd.push([q[1], q[2]]); if (b === SUB - 1 && j === ny - 2) bd.push([q[3], q[2]]);
+          fila.push({ q, bd, d: (q[0][2] + q[1][2] + q[2][2] + q[3][2]) / 4, cor: vsRgb(val((u0 + u1) / 2, (w0 + w1) / 2), zlo, zhi) });
+        }
       }
-      faces.sort((a, b) => b.d - a.d).forEach(f => { const [r, g, b] = magma(f.t); c.fillStyle = `rgb(${r},${g},${b})`; c.strokeStyle = `rgba(${Math.round(r * .55)},${Math.round(g * .55)},${Math.round(b * .55)},.9)`; c.lineWidth = .6;
-        c.beginPath(); f.q.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fill(); c.stroke(); });
-      // rótulos dos eixos
-      c.fillStyle = "rgba(230,235,240,.75)"; c.font = "10px ui-monospace,Menlo,Consolas,monospace";
-      const frontY = -backY, frontX = -backX;
-      for (let i = 0; i < nx; i += 4) { const p = P(gx(i), frontY * 1.12, 0); c.textAlign = "center"; c.fillText(nf(G[i] * X.spot, 0), p[0], p[1] + 10); }
-      E.forEach((e, j) => { const p = P(frontX * 1.1, gy(j), 0); c.textAlign = frontX > 0 === (ca > 0) ? "left" : "right"; c.fillText(exd(e), p[0], p[1] + 4); });
-      for (let t = 0; t <= 4; t++) { const p = P(backX, frontY, t / 4); c.textAlign = "right"; c.fillText(nf((zlo + t / 4 * zr) * 100, 0) + "%", p[0] - 6, p[1] + 3); }
+      const s = sel(), g = (E[s] || E[0]).grade;
+      for (let i = 0; i < nx - 1; i++) if (g[i] != null && g[i + 1] != null) {
+        const a = P(gx(i), gy(s), gz(g[i])), b = P(gx(i + 1), gy(s), gz(g[i + 1])); fila.push({ l: [a, b], d: (a[2] + b[2]) / 2 - 0.16 });
+      }
+      fila.sort((a, b) => b.d - a.d).forEach(f => {
+        if (f.l) { c.beginPath(); ln(f.l[0], f.l[1]); c.lineCap = "round"; c.strokeStyle = "#38d6ee"; c.lineWidth = 2.6; c.stroke(); return; }
+        c.beginPath(); f.q.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fillStyle = c.strokeStyle = f.cor; c.lineWidth = .8; c.fill(); c.stroke();
+        if (f.bd.length) { c.beginPath(); f.bd.forEach(([a, b]) => ln(a, b)); c.strokeStyle = "rgba(8,6,14,.5)"; c.lineWidth = .7; c.stroke(); }
+      });
+      c.globalAlpha = .3; c.strokeStyle = "#38d6ee"; c.lineWidth = 1.4; c.beginPath(); fila.forEach(f => { if (f.l) ln(f.l[0], f.l[1]); }); c.stroke(); c.globalAlpha = 1;   // trecho atrás da superfície: apagado
+      // rótulos e títulos dos eixos
+      const fonte = `${fs}px ui-monospace,Menlo,Consolas,monospace`, ink = "rgba(236,240,244,.86)", dim = "rgba(236,240,244,.6)"; c.font = fonte; c.fillStyle = ink; c.textBaseline = "middle";
+      const cen = P(0, 0, 0), fora = (p, d) => { const dx = p[0] - cen[0], dy = p[1] - cen[1], m = Math.hypot(dx, dy) || 1; return [p[0] + dx / m * d, p[1] + dy / m * d]; };
+      const eixo = (p, txt) => { const q = fora(p, fs * 1.1); c.textAlign = q[0] < p[0] - 3 ? "right" : q[0] > p[0] + 3 ? "left" : "center"; c.fillText(txt, q[0], q[1] + 3); };
+      xt.forEach(k => { const p = P(kx(k), frontY, 0); c.textAlign = "center"; c.fillText(nf(k, xd), p[0], p[1] + fs * 1.15); });
+      let ult = null; E.forEach((e, j) => { const p = P(frontX, gy(j), 0); if (ult && Math.hypot(p[0] - ult[0], p[1] - ult[1]) < fs * 1.25 && j !== s) return; ult = p; c.fillStyle = j === s ? "#38d6ee" : ink; eixo(p, vsDm(e.exp)); }); c.fillStyle = ink;
+      const ze = [[backX, frontY], [frontX, backY]].map(([x, y]) => [x, y, P(x, y, 0)[0]]).sort((a, b) => a[2] - b[2])[0];
+      c.textAlign = "right"; zt.forEach(v => { const p = P(ze[0], ze[1], gz(v)); c.fillText(nf(v * 100, zd) + "%", p[0] - 7, p[1]); });
+      c.fillStyle = dim; const tx1 = P(0, frontY, 0), ty1 = fora(P(frontX, 0, 0), 48); c.textAlign = "center"; c.fillText("Strike", tx1[0] - (peq ? 26 : 0), Math.min(H - 8, tx1[1] + fs * 2.6));
+      if (!peq) {
+        c.textAlign = ty1[0] > cen[0] ? "left" : "right"; c.fillText(tx("Vencimento", "Expiry"), ty1[0], Math.min(H - 8, ty1[1] + 16));
+      }
+      // barra de cores
+      const bx = W - (peq ? 38 : 50), bh = Math.min(H * .56, 230), by = (H - bh) / 2, gr = c.createLinearGradient(0, by + bh, 0, by);
+      for (let t = 0; t <= 8; t++) gr.addColorStop(t / 8, `rgb(${magma(t / 8).join(",")})`);
+      c.fillStyle = gr; c.fillRect(bx, by, 9, bh); c.fillStyle = ink; c.textAlign = "left";
+      [zlo, (zlo + zhi) / 2, zhi].forEach((v, k) => c.fillText(nf(v * 100, 0) + "%", bx + 13, by + bh - k / 2 * bh)); c.fillStyle = dim; c.textAlign = "right"; c.fillText(tx("vol implícita", "implied vol"), W - 4, by - fs * 1.3);
       pts = []; E.forEach((e, j) => e.grade.forEach((v, i) => { if (v != null) { const p = P(gx(i), gy(j), gz(v)); pts.push({ x: p[0], y: p[1], e, i, v }); } }));
     }
     let drag = null;
-    cv.onpointerdown = e => { drag = [e.clientX, e.clientY, az, el]; cv.setPointerCapture(e.pointerId); };
+    const le = e => {
+      const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+      let b = null, bd = 324; pts.forEach(p => { const d = (p.x - mx) ** 2 + (p.y - my) ** 2; if (d < bd) { bd = d; b = p; } });
+      if (!b) { tip.hidden = true; return; }
+      tip.innerHTML = `${vsDm(b.e.exp)} · strike ${nf(G[b.i] * X.spot, 2)} (${nf(G[b.i] * 100, 1)}%)<br><b>${nf(b.v * 100, 1)}%</b> ${tx("vol implícita", "implied vol")}`;
+      tip.hidden = false; tip.style.left = Math.max(4, Math.min(b.x + 12, cv.clientWidth - tip.offsetWidth - 4)) + "px"; tip.style.top = Math.max(2, b.y - 44) + "px";
+    };
+    cv.onpointerdown = e => { drag = [e.clientX, e.clientY, VSV.az, VSV.el]; cv.setPointerCapture(e.pointerId); if (e.pointerType !== "mouse") le(e); };
     cv.onpointerup = cv.onpointercancel = () => { drag = null; };
     cv.onpointermove = e => {
-      if (drag) { az = drag[2] + (e.clientX - drag[0]) * 0.01; el = Math.max(0.12, Math.min(1.35, drag[3] + (e.clientY - drag[1]) * 0.008)); draw(); tip.hidden = true; return; }
-      const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
-      let b = null, bd = 196; pts.forEach(p => { const d = (p.x - mx) ** 2 + (p.y - my) ** 2; if (d < bd) { bd = d; b = p; } });
-      if (!b) { tip.hidden = true; return; }
-      tip.hidden = false; tip.style.left = b.x + 12 + "px"; tip.style.top = b.y - 8 + "px";
-      tip.innerHTML = `${exd(b.e)} · strike ${nf(G[b.i] * X.spot, 1)} (${nf(G[b.i] * 100, 2)}%)<br><b>${nf(b.v * 100, 1)}%</b> ${tx("vol implícita", "implied vol")}`;
+      if (!drag) return le(e);
+      if (Math.abs(e.clientX - drag[0]) + Math.abs(e.clientY - drag[1]) < 4) return;
+      VSV.az = drag[2] + (e.clientX - drag[0]) * 0.01; VSV.el = Math.max(0.12, Math.min(1.35, drag[3] + (e.clientY - drag[1]) * 0.008)); tip.hidden = true; draw();
     };
     cv.onpointerleave = () => { tip.hidden = true; };
     draw(); if (window.ResizeObserver) new ResizeObserver(draw).observe(cv);
+    return draw;
   }
-  // fatia de um vencimento: strikes reais da foto, pontos ligados, tracejado no preço
-  function vsSlice(e, spot) {
-    const pt = (e.pontos || []).slice().sort((a, b) => a[0] - b[0]); if (pt.length < 2) return `<div class="term-empty">${tx("Poucos pontos neste vencimento.", "Too few points for this expiry.")}</div>`;
-    const W = 420, H = 300, L = 46, R = 12, T = 14, B = 34, ks = pt.map(p => p[0]), vs = pt.map(p => p[1]);
-    const k0 = Math.min(...ks, spot), k1 = Math.max(...ks, spot), v0 = Math.min(...vs), v1 = Math.max(...vs), pad = (v1 - v0) * 0.08 || 0.01;
-    const x = k => L + (k - k0) / ((k1 - k0) || 1) * (W - L - R), y = v => T + (1 - (v - (v0 - pad)) / ((v1 - v0 + 2 * pad) || 1)) * (H - T - B);
-    const tick = (a, b, n) => { const st = (b - a) / n, m = Math.pow(10, Math.floor(Math.log10(st))), s = [1, 2, 2.5, 5, 10].map(q => q * m).find(q => q >= st) || st, out = []; for (let v = Math.ceil(a / s) * s; v <= b + 1e-9; v += s) out.push(v); return out; };
-    const yt = tick(v0 - pad, v1 + pad, 5), xt = tick(k0, k1, 6);
-    const grid = yt.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="vs-gl"/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${nf(v * 100, 0)}%</text>`).join("")
-      + xt.map(k => `<line x1="${x(k)}" x2="${x(k)}" y1="${T}" y2="${H - B}" class="vs-gl"/><text x="${x(k)}" y="${H - B + 15}" text-anchor="middle">${nf(k, 0)}</text>`).join("");
-    const line = pt.map((p, q) => `${q ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
-    const dots = pt.map(p => `<circle cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="3.2" class="${p[2] === "P" ? "vs-put" : "vs-call"}"><title>${p[2] === "P" ? "Put" : "Call"} ${nf(p[0], 1)}: ${nf(p[1] * 100, 1)}%</title></circle>`).join("");
-    return `<svg class="vs-slice" viewBox="0 0 ${W} ${H}" role="img" aria-label="${tx("Vol implícita por strike", "Implied vol by strike")}">
+  // sorriso: strikes reais da foto; o vencimento escolhido em destaque e os outros ao fundo. Desenhado no tamanho real (letra fixa)
+  function vsSlice(X, k, W, H) {
+    const e = X.exps[k], spot = X.spot, ord = x => (x.pontos || []).slice().sort((a, b) => a[0] - b[0]), pt = ord(e);
+    if (pt.length < 2) return `<div class="term-empty">${tx("Poucos pontos neste vencimento.", "Too few points for this expiry.")}</div>`;
+    const L = 46, R = 12, T = 22, B = 36, todos = X.exps.map(ord), ks = pt.map(p => p[0]), k0 = Math.min(...ks, spot), k1 = Math.max(...ks, spot);
+    const vs = todos.flat().filter(p => p[0] >= k0 && p[0] <= k1).map(p => p[1]), v0 = Math.min(...vs), v1 = Math.max(...vs), pad = (v1 - v0) * 0.08 || 0.01;
+    const x = q => L + (q - k0) / ((k1 - k0) || 1) * (W - L - R), y = v => T + (1 - (v - (v0 - pad)) / ((v1 - v0 + 2 * pad) || 1)) * (H - T - B);
+    const yt = vsTick(v0 - pad, v1 + pad, 5), xt = vsTick(k0, k1, Math.max(3, Math.round(W / 90))), yd = vsDec(yt.map(v => v * 100)), xd = vsDec(xt);
+    const grid = yt.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="vs-gl"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${nf(v * 100, yd)}%</text>`).join("")
+      + xt.map(q => `<line x1="${x(q)}" x2="${x(q)}" y1="${T}" y2="${H - B}" class="vs-gl"/><text x="${x(q)}" y="${H - B + 15}" text-anchor="middle">${nf(q, xd)}</text>`).join("");
+    const path = p => p.map((a, i) => `${i ? "L" : "M"}${x(a[0]).toFixed(1)},${y(a[1]).toFixed(1)}`).join("");
+    const outros = todos.map((p, j) => j === k ? "" : `<path d="${path(p.filter(a => a[0] >= k0 && a[0] <= k1))}" class="vs-ln2"><title>${vsDm(X.exps[j].exp)}</title></path>`).join("");
+    const dots = pt.map(p => `<circle cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="3.4" class="${p[2] === "P" ? "vs-put" : "vs-call"}"><title>${p[2] === "P" ? "Put" : "Call"} ${nf(p[0], 2)}: ${nf(p[1] * 100, 1)}%</title></circle>`).join("");
+    const dir = x(spot) > W - 110;
+    return `<svg class="vs-slice" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${tx("Vol implícita por strike", "Implied vol by strike")}">
       <rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" class="vs-plot"/>${grid}
-      <line x1="${x(spot)}" x2="${x(spot)}" y1="${T}" y2="${H - B}" class="vs-spot"/><text x="${x(spot) + 4}" y="${T + 11}" class="vs-spot-t">${nf(spot, 2)}</text>
-      <path d="${line}" class="vs-ln"/>${dots}<text x="${(W + L) / 2}" y="${H - 4}" text-anchor="middle" class="vs-ax">strike</text></svg>`;
+      <text x="${L}" y="12" class="vs-ax">${tx("vol implícita anual", "annual implied vol")}</text>${outros}
+      <line x1="${x(spot)}" x2="${x(spot)}" y1="${T}" y2="${H - B}" class="vs-spot"/><text x="${x(spot) + (dir ? -5 : 5)}" y="${T + 13}" text-anchor="${dir ? "end" : "start"}" class="vs-spot-t">${tx("preço", "price")} ${nf(spot, 2)}</text>
+      <path d="${path(pt)}" class="vs-ln"/>${dots}<text x="${(W + L) / 2}" y="${H - 5}" text-anchor="middle" class="vs-ax">strike</text></svg>`;
   }
   const VSF = {}; let VSI = null, VSI_T = 0;
   async function vsJson(u) { try { const r = await fetch(u); if (r.ok) return await r.json(); } catch (e) { /* sem rede */ } return null; }
@@ -802,20 +846,26 @@
     }
     return VSI;
   }
-  // VSUR LISTA: todos os ativos com superfície, ordenáveis
+  const vsTools = s => `<div class="term-tools vs-tools">${["SPY", "QQQ"].map(k => `<button class="term-chip ${k === s ? "on" : ""}" data-go="VSUR ${k}">${k}</button>`).join("")}${s && !["SPY", "QQQ", "LISTA"].includes(s) ? `<button class="term-chip on" data-go="VSUR ${esc(s)}">${esc(s)}</button>` : ""}<button class="term-chip ${s === "LISTA" ? "on" : ""}" data-go="VSUR LISTA">${tx("Todos os ativos", "All assets")}</button>
+      <form class="vs-busca"><input placeholder="${tx("ativo: PETR4, NVDA…", "asset: PETR4, NVDA…")}" aria-label="${tx("Ativo", "Asset")}" autocomplete="off"></form></div>`;
+  const vsPp = v => v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${nf(Math.abs(v) * 100, 1)} pp`;
+  const VS_RUIM = 0.12;                                // skew maior que 12 pp em ação costuma ser opção sem negócio, não mercado
+  // VSUR LISTA [BR|US] [ATM|SKEW|NOME]: todos os ativos com superfície
   async function vsLista(host, a) {
-    const I = await vsIndice(), ord = /SKEW/.test(a) ? "skew" : /NOME|TICKER/.test(a) ? "sym" : "atm";
-    const rows = [];
-    if (VSD && VSD.simbolos) (VSD.ordem || []).forEach(k => { const X = VSD.simbolos[k], e0 = X && X.exps && X.exps[0], eL = X && X.exps && X.exps[X.exps.length - 1]; if (e0) rows.push({ sym: k, m: "US", spot: X.spot, atm: e0.atm, skew: e0.skew, longo: eL.atm, foto: String(VSD.foto_ny || "").slice(0, 16), par: "99/101" }); });
-    ["US", "BR"].forEach(m => Object.entries(I[m]).forEach(([k, v]) => { if (v && v.atm != null && !rows.some(r => r.sym === k)) rows.push({ sym: k, m, spot: v.spot, atm: v.atm, skew: v.skew, longo: v.atm_longo, foto: v.foto, par: "95/105" }); }));
-    rows.sort((x, y) => ord === "sym" ? x.sym.localeCompare(y.sym) : ((y[ord] ?? -9) - (x[ord] ?? -9)));
-    const th = (k, l) => `<th class="num"><a class="term-tk ${ord === k ? "on" : ""}" data-go="VSUR LISTA ${k.toUpperCase()}">${l}</a></th>`;
-    host.innerHTML = `<div class="term-tools"><button class="term-chip" data-go="VSUR SPY">SPY</button><button class="term-chip" data-go="VSUR QQQ">QQQ</button><button class="term-chip on" data-go="VSUR LISTA">${tx("Todos os ativos", "All assets")}</button>
-        <form class="vs-busca"><input placeholder="${tx("ativo: PETR4, NVDA…", "asset: PETR4, NVDA…")}" aria-label="${tx("Ativo", "Asset")}" autocomplete="off"></form><span class="term-asof">${rows.length} ${tx("ativos", "assets")}</span></div>
-      <div class="term-scroll"><p class="term-hint">${tx("Clique no ativo para abrir a superfície. EUA: foto da Interactive Brokers com cerca de 15 minutos de atraso, cada ação é refeita a cada 2 a 3 horas de pregão (SPY e QQQ a cada 15 min). Brasil: fechamento do último pregão da B3, com a vol implícita calculada pela Seven7.", "Click an asset to open its surface. US: Interactive Brokers snapshot about 15 minutes delayed; each stock is refreshed every 2 to 3 trading hours (SPY and QQQ every 15 min). Brazil: last B3 close, with implied vol computed by Seven7.")}</p>
-      <table class="term-table"><thead><tr><th><a class="term-tk ${ord === "sym" ? "on" : ""}" data-go="VSUR LISTA NOME">${tx("Ativo", "Asset")}</a></th><th>${tx("Mercado", "Market")}</th><th class="num">${tx("Preço", "Price")}</th>${th("atm", tx("IV no dinheiro", "ATM IV"))}${th("skew", "Skew")}<th class="num">${tx("IV venc. longo", "Longest-expiry IV")}</th><th class="num">${tx("Foto", "Snapshot")}</th></tr></thead><tbody>
-      ${rows.map(r => `<tr><td><a class="term-tk" data-go="VSUR ${r.sym}">${esc(r.sym)}</a></td><td>${r.m === "BR" ? "Brasil" : tx("EUA", "US")}</td><td class="num">${nf(r.spot, 2)}</td><td class="num">${r.atm == null ? "—" : nf(r.atm * 100, 1) + "%"}</td><td class="num ${r.skew > 0 ? "dn" : "up"}">${r.skew == null ? "—" : (r.skew > 0 ? "+" : "") + nf(r.skew * 100, 1) + " pp"} <small class="term-dim">${r.par}</small></td><td class="num ${r.longo != null && r.atm != null && r.atm > r.longo ? "dn" : ""}">${r.longo == null ? "—" : nf(r.longo * 100, 1) + "%"}</td><td class="num term-dim">${esc(String(r.foto || "").slice(5).replace("-", "/"))}</td></tr>`).join("")}</tbody></table>
-      <p class="term-foot">${tx("Dados atrasados. Não é recomendação de investimento.", "Delayed data. Not investment advice.")}</p></div>`;
+    const I = await vsIndice(), ord = /SKEW/.test(a) ? "skew" : /NOME|TICKER/.test(a) ? "sym" : "atm", mk = /\bBR\b/.test(a) ? "BR" : /\bUS\b/.test(a) ? "US" : "";
+    let rows = [];
+    if (VSD && VSD.simbolos) (VSD.ordem || []).forEach(k => { const X = VSD.simbolos[k], hj = vsHoje(false).replace(/-/g, ""), ex = X && X.exps && (X.exps.filter(e => e.exp >= hj)), E = ex && ex.length ? ex : X && X.exps, e0 = E && (E.find(e => e.atm != null && vsDias(e.exp, String(X.foto_ny || VSD.foto_ny).slice(0, 10)) >= 5) || E[E.length - 1]), eL = E && E[E.length - 1]; if (e0) rows.push({ sym: k, m: "US", spot: X.spot, atm: e0.atm, skew: e0.skew, longo: eL.atm, venc: e0.exp, foto: String(X.foto_ny || VSD.foto_ny || "").slice(0, 16) }); });
+    ["US", "BR"].forEach(m => Object.entries(I[m]).forEach(([k, v]) => { if (v && v.atm != null && !rows.some(r => r.sym === k)) rows.push({ sym: k, m, spot: v.spot, atm: v.atm, skew: v.skew, longo: v.atm_longo, venc: v.venc, foto: v.foto }); }));
+    if (mk) rows = rows.filter(r => r.m === mk);
+    rows.forEach(r => { r.ruim = r.skew != null && Math.abs(r.skew) > VS_RUIM; });
+    rows.sort((x, y) => ord === "sym" ? x.sym.localeCompare(y.sym) : (x.ruim - y.ruim || (ord === "skew" ? (y.skew ?? -9) - (x.skew ?? -9) : y.atm - x.atm)));
+    const th = (k, l, c) => `<th class="${c || "num"}"><a class="term-tk ${ord === k ? "on" : ""}" data-go="VSUR LISTA ${mk} ${k === "sym" ? "NOME" : k.toUpperCase()}">${l}${ord === k ? (k === "sym" ? " ↑" : " ↓") : ""}</a></th>`;
+    const ch = (m, l) => `<button class="term-chip ${mk === m ? "on" : ""}" data-go="VSUR LISTA ${m} ${ord === "sym" ? "NOME" : ord.toUpperCase()}">${l}</button>`;
+    host.innerHTML = `<div class="term-scroll">${vsTools("LISTA")}<div class="term-tools vs-filtro">${ch("", tx("Todos", "All"))}${ch("BR", tx("Brasil", "Brazil"))}${ch("US", tx("EUA", "US"))}<span class="term-asof">${rows.length} ${tx("ativos", "assets")}</span></div>
+      <div class="vs-warn"><b>${tx("Dados atrasados", "Delayed data")}</b> ${tx("Brasil: fechamento da B3. EUA: cerca de 15 min de atraso, refeito durante o pregão. A data está em cada linha. Não use para operar.", "Brazil: B3 close. US: about 15 min delayed, refreshed during the session. Each row shows its date. Do not trade on it.")}</div>
+      <table class="term-table vs-lista"><thead><tr>${th("sym", tx("Ativo", "Asset"), "l")}<th class="num">${tx("Preço", "Price")}</th>${th("atm", "IV")}${th("skew", "Skew, pp")}<th class="num vs-op">${tx("IV longa", "Long IV")}</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td><a class="term-tk" data-go="VSUR ${r.sym}">${esc(r.sym)}</a><small class="term-dim">${r.m} · ${vsDm(String(r.foto).slice(0, 10))}${r.m === "US" ? " " + esc(String(r.foto).slice(11, 16)) + " NY" : ""}</small></td><td class="num">${r.m === "BR" ? "R$" : "US$"} ${nf(r.spot, 2)}</td><td class="num"><b>${nf(r.atm * 100, 1)}%</b><small class="term-dim">${r.venc ? tx("venc. ", "exp. ") + vsDm(r.venc) : ""}</small></td><td class="num ${r.ruim ? "term-dim" : ""}" ${r.ruim ? `title="${tx("Valor fora do comum: provável opção com pouco negócio", "Unusual value: likely a thinly traded option")}"` : ""}>${vsPp(r.skew).replace(" pp", "")}${r.ruim ? " ?" : ""}</td><td class="num vs-op">${r.longo == null ? "—" : nf(r.longo * 100, 1) + "%"}</td></tr>`).join("")}</tbody></table>
+      <p class="term-foot">${tx("IV: vol implícita anual da opção com strike no preço, no primeiro vencimento a 5 dias ou mais da foto. Skew: IV da put 5% abaixo menos a da call 5% acima (1% em SPY e QQQ). No fim da lista, com “?”: skew fora do comum, provável opção com pouco negócio. Dados atrasados. Não é recomendação de investimento.", "IV: annual implied vol of the at-the-money option, first expiry 5 or more days from the snapshot. Skew: IV of the 5% lower put minus the 5% higher call (1% for SPY and QQQ). At the end of the list, with “?”: unusual skew, likely a thinly traded option. Delayed data. Not investment advice.")}</p></div>`;
     vsBusca(host);
   }
   function vsBusca(host) {
@@ -824,70 +874,76 @@
       const b = document.createElement("button"); b.dataset.go = "VSUR " + v; b.hidden = true; f.appendChild(b); b.click(); b.remove(); };
   }
   async function vsurFn(host, a) {
-    if (!VSD || Date.now() - VSD_T > 120000) { try { const r = await fetch(`data/volsup.json?t=${Math.floor(Date.now() / 60000)}`); if (r.ok) { VSD = await r.json(); VSD_T = Date.now(); } } catch (e) { /* sem rede */ } }
+    if (!VSD || Date.now() - VSD_T > 120000) { const d = await vsJson(`data/volsup.json?t=${Math.floor(Date.now() / 60000)}`); if (d) { VSD = d; VSD_T = Date.now(); } }
     const arg = (a || "").toUpperCase().trim();
     if (/^(LISTA|LIST|TODOS|ALL)\b/.test(arg)) return vsLista(host, arg);
-    let s = arg.split(/\s+/)[0] || "SPY", X, G, dia, hora, mercado = "US", sp = [0.99, 1.01], fonteTx = "", atraso = 15;
+    let s = arg.split(/\s+/)[0] || "SPY", F, G, foto, mercado = "US", sp = [0.99, 1.01], atraso = 15;
     if (VSD && VSD.simbolos && (VSD.ordem || []).includes(s)) {
-      X = VSD.simbolos[s]; G = VSD.grade || []; hora = String(VSD.foto_ny || "").slice(11, 16); dia = String(VSD.foto_ny || "").slice(0, 10); atraso = VSD.atraso_min || 15;
+      F = VSD.simbolos[s]; G = VSD.grade || []; foto = String(F.foto_ny || VSD.foto_ny || ""); atraso = VSD.atraso_min || 15;
     } else {
       const k = s.replace(/[^A-Z0-9-]/g, "");
       if (!VSF[k] || Date.now() - VSF[k].t > 300000) VSF[k] = { t: Date.now(), d: await vsJson(`data/volsup/${k}.json?t=${Math.floor(Date.now() / 300000)}`) };
-      const F = VSF[k].d;
+      F = VSF[k].d;
       if (!F || !F.exps || !F.exps.length) {
-        host.innerHTML = `<div class="term-tools"><button class="term-chip" data-go="VSUR SPY">SPY</button><button class="term-chip" data-go="VSUR QQQ">QQQ</button><button class="term-chip" data-go="VSUR LISTA">${tx("Todos os ativos", "All assets")}</button><form class="vs-busca"><input placeholder="${tx("ativo: PETR4, NVDA…", "asset: PETR4, NVDA…")}" autocomplete="off"></form></div>
-          <div class="term-empty">${tx(`Ainda não há superfície de ${esc(k)}. Entram as ações do site com opções líquidas: as americanas pela Interactive Brokers (em rodízio durante o pregão) e as brasileiras pelo fechamento da B3. Veja a lista em <a class="term-tk" data-go="VSUR LISTA">VSUR LISTA</a>.`, `No surface for ${esc(k)} yet. The site's stocks with liquid options are covered: US ones via Interactive Brokers (rotating during the session) and Brazilian ones from the B3 close. See the list in <a class="term-tk" data-go="VSUR LISTA">VSUR LISTA</a>.`)}</div>`;
+        host.innerHTML = `${vsTools("")}<div class="term-empty">${tx(`Ainda não há superfície de ${esc(k)}. Entram as ações do site com opções líquidas: as americanas pela Interactive Brokers (em rodízio durante o pregão) e as brasileiras pelo fechamento da B3. Veja a lista em <a class="term-tk" data-go="VSUR LISTA">VSUR LISTA</a>.`, `No surface for ${esc(k)} yet. The site's stocks with liquid options are covered: US ones via Interactive Brokers (rotating during the session) and Brazilian ones from the B3 close. See the list in <a class="term-tk" data-go="VSUR LISTA">VSUR LISTA</a>.`)}</div>`;
         vsBusca(host); return;
       }
-      s = F.sym; X = F; G = F.grade; mercado = F.mercado; sp = F.skew_par || sp; dia = F.foto.slice(0, 10); hora = F.foto.slice(11, 16); atraso = F.atraso_min || 15;
+      s = F.sym; G = F.grade; mercado = F.mercado; sp = F.skew_par || sp; foto = F.foto; atraso = F.atraso_min || 15;
     }
-    if (!X || !X.exps || !X.exps.length) { host.innerHTML = `<div class="term-empty">${tx("Sem foto da superfície de volatilidade agora.", "No volatility surface snapshot right now.")}</div>`; return; }
-    const BR = mercado === "BR", hm = +hora.slice(0, 2) * 60 + +hora.slice(3, 5);
-    const preAbertura = !BR && hm < 9 * 60 + 45, fechado = !BR && hm >= 16 * 60;
-    const quando = BR ? tx(`fechamento de ${dia.split("-").reverse().join("/")}`, `close of ${dia}`) : `${hora} NY`;
-    const pl = Math.round(sp[0] * 100), ph = Math.round(sp[1] * 100), spTx = `${pl}/${ph}`;
-    const gLo = Math.round(G[0] * 100), gHi = Math.round(G[G.length - 1] * 100);
-    const exd = e => `${e.exp.slice(6, 8)}/${e.exp.slice(4, 6)}`;
-    const todas = X.exps.flatMap(e => e.grade.filter(v => v != null)), lo = Math.min(...todas), hi = Math.max(...todas);
-    const e0 = X.exps[0];
-    const aviso = BR
-      ? `<div class="vs-warn"><b>${tx("Dados do fechamento", "End-of-day data")}</b> ${tx(`Opções de ${esc(s)} no fechamento do pregão de ${esc(dia.split("-").reverse().join("/"))} (arquivo oficial da B3). A vol implícita é calculada pela Seven7: Black-Scholes sobre o meio do bid/ask de fechamento (ou o último negócio), com a Selic como taxa e sem descontar dividendos. Opção pouco negociada tem preço velho. Não use para operar.`, `${esc(s)} options at the close of ${esc(dia)} (official B3 file). Implied vol is computed by Seven7: Black-Scholes on the closing bid/ask mid (or the last trade), Selic as the rate, no dividend adjustment. Thinly traded options carry stale prices. Do not trade on it.`)}</div>`
-      : `<div class="vs-warn"><b>${tx("Dados atrasados", "Delayed data")}</b> ${tx(`Foto de ${esc(dia)} às ${esc(hora)} (horário de Nova York), com cerca de ${atraso} minutos de atraso. A vol implícita é a do modelo da Interactive Brokers, não a do meio da oferta de compra e venda. Não use para operar.`, `Snapshot of ${esc(dia)} at ${esc(hora)} New York time, about ${atraso} minutes delayed. Implied vol is the Interactive Brokers model's, not the bid/ask mid. Do not trade on it.`)}
-      ${preAbertura ? `<br>${tx("Esta foto é de antes da abertura: o modelo usa preços velhos e o vencimento do dia não é confiável.", "This snapshot is from before the open: the model uses stale prices and same-day expiry is unreliable.")}` : ""}${fechado ? `<br>${tx("Mercado fechado: esta é a última foto do pregão.", "Market closed: this is the session's last snapshot.")}` : ""}</div>`;
-    const passo = G.length > 1 ? G[1] - G[0] : 0.01, cada = passo < 0.005 ? 1 : 5;
-    // mapa de calor: vencimento × moneyness
-    const heat = `<table class="vs-heat"><thead><tr><th>${tx("Venc.", "Exp.")}</th>${G.map(m => { const p = Math.round(m * 400) / 4, int = Math.abs(p - Math.round(p)) < 1e-9 && Math.round(p) % cada === 0; return `<th class="${Math.abs(m - 1) < 1e-6 ? "vs-atm" : ""}">${int ? nf(p, 0) + "%" : ""}</th>`; }).join("")}</tr></thead><tbody>
-      ${X.exps.map(e => `<tr><td>${exd(e)} <small class="term-dim">${e.dias}d</small></td>${e.grade.map((v, i) => `<td style="background:${vsCor(v, lo, hi)}" title="${exd(e)} · ${nf(G[i] * 100, 2)}%: ${v == null ? "—" : nf(v * 100, 1) + "%"}">${v == null ? "" : nf(v * 100, 0)}</td>`).join("")}</tr>`).join("")}</tbody></table>
-      <div class="st-leg"><span>${tx("strike como % do preço atual · células em % de vol implícita anual", "strike as % of current price · cells in % annual implied vol")}</span><span><i style="background:${vsCor(lo, lo, hi)}"></i>${nf(lo * 100, 0)}%</span><span><i style="background:${vsCor(hi, lo, hi)}"></i>${nf(hi * 100, 0)}%</span></div>`;
-    const ter = `<table class="term-table"><thead><tr><th>${tx("Vencimento", "Expiry")}</th><th class="num">${tx("Dias", "Days")}</th><th class="num">${tx("IV no dinheiro", "ATM IV")}</th><th class="num">Put ${pl}%</th><th class="num">Call ${ph}%</th><th class="num">Skew ${spTx}</th></tr></thead><tbody>
-      ${X.exps.map(e => `<tr><td>${exd(e)}</td><td class="num">${e.dias}</td><td class="num">${e.atm == null ? "—" : nf(e.atm * 100, 1) + "%"}</td><td class="num">${e.put99 == null ? "—" : nf(e.put99 * 100, 1) + "%"}</td><td class="num">${e.call101 == null ? "—" : nf(e.call101 * 100, 1) + "%"}</td><td class="num ${e.skew > 0 ? "dn" : "up"}">${e.skew == null ? "—" : (e.skew > 0 ? "+" : "") + nf(e.skew * 100, 1) + " pp"}</td></tr>`).join("")}</tbody></table>`;
-    const longo = X.exps[X.exps.length - 1], inv = e0.atm != null && longo.atm != null && e0.atm > longo.atm;
-    host.innerHTML = `<div class="term-scroll">${aviso}
-      <div class="term-tools">${["SPY", "QQQ"].map(k => `<button class="term-chip ${k === s ? "on" : ""}" data-go="VSUR ${k}">${k}</button>`).join("")}${s !== "SPY" && s !== "QQQ" ? `<button class="term-chip on" data-go="VSUR ${esc(s)}">${esc(s)}</button>` : ""}<button class="term-chip" data-go="VSUR LISTA">${tx("Todos os ativos", "All assets")}</button>
-        <form class="vs-busca"><input placeholder="${tx("ativo: PETR4, NVDA…", "asset: PETR4, NVDA…")}" aria-label="${tx("Ativo", "Asset")}" autocomplete="off"></form></div>
-      <div class="st-kpis">${kpi(s, nf(X.spot, 2))}${kpi(tx(`IV no dinheiro · ${exd(e0)}`, `ATM IV · ${exd(e0)}`), e0.atm == null ? "—" : nf(e0.atm * 100, 1) + "%")}${kpi(`Skew ${spTx}`, e0.skew == null ? "—" : (e0.skew > 0 ? "+" : "") + nf(e0.skew * 100, 1) + " pp", e0.skew > 0 ? "dn" : "")}${kpi(tx(`IV no dinheiro · ${exd(longo)}`, `ATM IV · ${exd(longo)}`), longo.atm == null ? "—" : nf(longo.atm * 100, 1) + "%")}${kpi(tx("Estrutura a termo", "Term structure"), inv ? tx("invertida", "inverted") : tx("normal", "normal"), inv ? "dn" : "")}${kpi(tx("Opções na foto", "Options in snapshot"), nf(X.n_pontos, 0))}</div>
+    const BR = mercado === "BR", dia = foto.slice(0, 10), hora = foto.slice(11, 16), hoje = vsHoje(BR), hjN = hoje.replace(/-/g, "");
+    // vencimento que já passou não aparece; os dias contam a partir de hoje
+    const vivos = F.exps.filter(e => e.exp >= hjN), X = { ...F, exps: (vivos.length ? vivos : F.exps).map(e => ({ ...e, dias: Math.max(0, vsDias(e.exp, hoje)) })) };
+    const E = X.exps, velha = dia !== hoje, diaTx = PT() ? dia.split("-").reverse().join("/") : dia;
+    const quando = BR ? tx(`fechamento de ${vsDm(dia)}`, `close of ${vsDm(dia)}`) : `${vsDm(dia)} ${hora} NY`;
+    const pl = Math.round(sp[0] * 100), ph = Math.round(sp[1] * 100), gLo = Math.round(G[0] * 100), gHi = Math.round(G[G.length - 1] * 100);
+    const todas = E.flatMap(e => e.grade.filter(v => v != null)), lo = Math.min(...todas), hi = Math.max(...todas);
+    // destaque: primeiro vencimento a 5 dias ou mais (o do dia e o da véspera oscilam demais); sem ele, o mais longo
+    let ir = E.findIndex(e => e.dias >= 5 && e.atm != null); if (ir < 0) ir = E.length - 1; while (ir > 0 && E[ir].atm == null) ir--;
+    const ref = E[ir], com = E.filter(e => e.atm != null), c0 = com[0], cL = com[com.length - 1], inv = com.length > 1 && c0.atm > cL.atm;
+    let sel = ir;
+    const prazo = e => e.dias === 0 ? tx("hoje", "today") : e.dias === 1 ? tx("1 dia", "1 day") : `${e.dias} ${tx("dias", "days")}`;
+    const osc = ref.atm != null ? ref.atm * Math.sqrt(Math.max(vsDias(ref.exp, dia), 1) / 365) : null;   // da data da foto, que é a do preço e da vol
+    const resumo = [osc != null ? tx(`As opções de ${esc(s)} embutem uma oscilação típica de <b>±${nf(osc * 100, 1)}%</b> no preço de ${vsDm(dia)} (data da foto) até ${vsDm(ref.exp)}.`, `${esc(s)} options imply a typical move of <b>±${nf(osc * 100, 1)}%</b> in the price from ${vsDm(dia)} (snapshot date) to ${vsDm(ref.exp)}.`) : "",
+      ref.skew == null || Math.abs(ref.skew) > VS_RUIM ? "" : ref.skew >= 0.01 ? tx("A proteção contra queda está mais cara que a opção de alta, o que é comum.", "Downside protection costs more than upside options, which is common.") : ref.skew <= -0.01 ? tx("A opção de alta está mais cara que a proteção contra queda, o que é menos comum.", "Upside options cost more than downside protection, which is less common.") : tx("Proteção contra queda e opção de alta custam quase o mesmo.", "Downside protection and upside options cost about the same.")].filter(Boolean).join(" ");
+    const detalhe = BR
+      ? tx(`Opções de ${esc(s)} no fechamento de ${esc(diaTx)}, do arquivo oficial da B3. A vol implícita é calculada pela Seven7: Black-Scholes sobre o meio do bid/ask de fechamento (ou o último negócio), com a Selic como taxa e o preço futuro implícito nas próprias opções quando há put e call suficientes no mesmo strike. Opção pouco negociada tem preço velho e deixa a superfície irregular.`, `${esc(s)} options at the close of ${esc(diaTx)}, from the official B3 file. Implied vol is computed by Seven7: Black-Scholes on the closing bid/ask mid (or the last trade), Selic as the rate and the forward implied by the options themselves when enough strikes have both put and call. Thinly traded options carry stale prices and make the surface uneven.`)
+      : tx(`Foto de ${esc(diaTx)} às ${esc(hora)} (horário de Nova York), feita com dado cerca de ${atraso} minutos atrasado. A vol implícita é a do modelo da Interactive Brokers, não a do meio da oferta de compra e venda.`, `Snapshot of ${esc(diaTx)} at ${esc(hora)} New York time, taken on data about ${atraso} minutes delayed. Implied vol is the Interactive Brokers model's, not the bid/ask mid.`);
+    const aviso = `<details class="vs-warn"><summary><b>${BR ? tx("Dados do fechamento", "End-of-day data") : tx("Dados atrasados", "Delayed data")}</b> ${BR ? tx(`pregão de ${vsDm(dia)}`, `session of ${vsDm(dia)}`) : velha ? tx(`último pregão com foto: ${vsDm(dia)}, ${hora} NY`, `last session with a snapshot: ${vsDm(dia)}, ${hora} NY`) : tx(`foto de hoje às ${hora} NY, cerca de ${atraso} min de atraso`, `today's snapshot at ${hora} NY, about ${atraso} min delayed`)}. ${tx("Não use para operar.", "Do not trade on it.")} <u>${tx("detalhes", "details")}</u></summary><p>${detalhe}</p></details>`;
+    const larg = host.clientWidth || 600, passo = G.length > 1 ? G[1] - G[0] : 0.01, cada = passo < 0.005 ? 1 : larg < 520 ? 10 : 5;
+    const heat = `<table class="vs-heat"><thead><tr><th>${tx("Venc.", "Exp.")}</th>${G.map(m => { const p = Math.round(m * 400) / 4, int = Math.abs(p - Math.round(p)) < 1e-9 && Math.round(p) % cada === 0; return `<th class="${Math.abs(m - 1) < 1e-6 ? "vs-atm" : ""}"><span>${int ? nf(p, 0) + (larg < 520 ? "" : "%") : ""}</span></th>`; }).join("")}</tr></thead><tbody>
+      ${E.map(e => `<tr><td>${vsDm(e.exp)} <small class="term-dim">${e.dias}d</small></td>${e.grade.map((v, i) => `<td class="${v == null ? "vs-nd" : (v - lo) / ((hi - lo) || 1) < .6 ? "vs-esc" : ""}" ${v == null ? "" : `style="background:${vsRgb(v, lo, hi)}"`} title="${vsDm(e.exp)} · ${nf(G[i] * 100, 2)}%: ${v == null ? "—" : nf(v * 100, 1) + "%"}">${v == null ? "" : nf(v * 100, 0)}</td>`).join("")}</tr>`).join("")}</tbody></table>
+      <p class="term-hint">${tx("Colunas: strike como % do preço. Células: vol implícita anual, em %, com as cores da superfície.", "Columns: strike as % of price. Cells: annual implied vol, in %, with the surface's colors.")}</p>`;
+    const ter = `<table class="term-table vs-ter"><thead><tr><th>${tx("Venc.", "Expiry")}</th><th class="num">IV</th><th class="num">Put ${pl}%</th><th class="num">Call ${ph}%</th><th class="num">Skew</th></tr></thead><tbody>
+      ${E.map(e => `<tr><td>${vsDm(e.exp)} <small class="term-dim">${prazo(e)}</small></td>${[e.atm, e.put99, e.call101].map(v => `<td class="num">${v == null ? "—" : nf(v * 100, 1) + "%"}</td>`).join("")}<td class="num">${vsPp(e.skew).replace(" pp", "")}</td></tr>`).join("")}</tbody></table>`;
+    const indice = s === "SPY" || s === "QQQ";
+    host.innerHTML = `<div class="term-scroll">${vsTools(s)}${aviso}
       <div class="vs-stage">
-        <figure class="vs-fig"><figcaption>${tx("Superfície de vol implícita", "Implied volatility surface")} · ${esc(s)} · ${esc(quando)}</figcaption>
+        <figure class="vs-fig"><figcaption>${tx("Superfície de vol implícita", "Implied volatility surface")} · ${esc(s)} <span class="term-dim">${esc(quando)}</span></figcaption>
           <div class="vs-3d"><canvas aria-label="${tx("Superfície 3D: strike, vencimento e vol implícita", "3D surface: strike, expiry and implied vol")}"></canvas><div class="vs-tip" hidden></div></div>
-          <small class="term-dim">${tx("Arraste para girar · passe o mouse para ler um ponto", "Drag to rotate · hover to read a point")}</small></figure>
-        <figure class="vs-fig"><figcaption>${tx("Sorriso do vencimento", "Smile for expiry")} <span class="vs-exps">${X.exps.map((e, k) => `<button class="term-chip ${k ? "" : "on"}" data-vs-e="${k}">${exd(e)}</button>`).join("")}</span></figcaption>
-          <div class="vs-sl">${vsSlice(e0, X.spot)}</div>
-          <small class="term-dim"><i class="vs-key vs-put"></i>put <i class="vs-key vs-call"></i>call · ${tx("tracejado = preço atual", "dashed = current price")}</small></figure>
+          <small class="term-dim">${tx("Arraste para girar · toque ou passe o mouse para ler um ponto · linha azul = vencimento do sorriso", "Drag to rotate · tap or hover to read a point · blue line = smile's expiry")}</small></figure>
+        <figure class="vs-fig"><figcaption>${tx("Sorriso do vencimento", "Smile for expiry")} <span class="vs-exps">${E.map((e, k) => `<button class="term-chip ${k === sel ? "on" : ""}" aria-pressed="${k === sel}" data-vs-e="${k}">${vsDm(e.exp)}</button>`).join("")}</span></figcaption>
+          <div class="vs-sl"></div>
+          <small class="term-dim"><i class="vs-key vs-put"></i>put <i class="vs-key vs-call"></i>call · ${tx("linhas apagadas = outros vencimentos", "faded lines = other expiries")}</small></figure>
       </div>
-      <div class="term-sub">${tx("Grade numérica: vol implícita por vencimento e strike", "Numeric grid: implied vol by expiry and strike")}</div>${heat}
-      <div class="term-sub">${tx("Estrutura a termo", "Term structure")}</div>${ter}
+      <div class="st-kpis vs-kpis">${kpi(tx("Preço na foto", "Price in snapshot"), (BR ? "R$ " : "US$ ") + nf(X.spot, 2))}${kpi(tx(`IV no dinheiro · ${prazo(ref)}`, `ATM IV · ${prazo(ref)}`), ref.atm == null ? "—" : nf(ref.atm * 100, 1) + "%")}${kpi(`Skew ${pl}/${ph} · ${prazo(ref)}`, vsPp(ref.skew))}${kpi(tx(`Prazo curto → longo${inv ? " · invertida" : ""}`, `Short → long expiry${inv ? " · inverted" : ""}`), com.length > 1 ? `${nf(c0.atm * 100, 1)}% → ${nf(cL.atm * 100, 1)}%` : "—", inv ? "dn" : "")}</div>
+      ${resumo ? `<p class="vs-resumo">${resumo}</p>` : ""}
+      <div class="term-sub">${tx("Vol implícita por vencimento e strike", "Implied vol by expiry and strike")}</div>${heat}
+      <div class="term-sub">${tx("Por vencimento", "By expiry")}</div>${ter}
       <div class="term-sub">${tx("Como ler", "How to read it")}</div>
-      <ul class="term-list"><li>${tx(`Vol implícita é a volatilidade que faz o Black-Scholes reproduzir o preço da opção. A superfície mostra essa vol para cada vencimento e cada strike; abaixo do preço usamos puts, acima calls (as mais negociadas de cada lado), de ${gLo}% a ${gHi}% do preço.`, `Implied vol is the volatility that makes Black-Scholes reproduce the option's price. The surface shows it for each expiry and strike; below the price we use puts, above it calls (the most traded on each side), from ${gLo}% to ${gHi}% of the price.`)}</li>
-        <li>${tx(`Skew positivo: a put ${100 - pl}% abaixo do preço custa mais vol que a call ${ph - 100}% acima. O mercado paga mais pela proteção de queda; isso existe desde o crash de 1987 e é o que modelos como vol local (Dupire) e Heston tentam reproduzir. Compare o skew com ele mesmo em outros dias, não com um número fixo.`, `Positive skew: the put ${100 - pl}% below the price costs more vol than the call ${ph - 100}% above. The market pays more for downside protection; this has existed since the 1987 crash and is what models like local vol (Dupire) and Heston try to reproduce. Compare skew with itself on other days, not with a fixed number.`)}</li>
-        <li>${tx("Estrutura a termo: o normal é a vol subir com o prazo. Vencimento curto mais caro que o longo (invertida) indica estresse ou evento de curto prazo. Junto com o VIX e o regime (", "Term structure: vol normally rises with maturity. A short expiry pricier than the long one (inverted) signals short-term stress or an event. Use it with VIX and the regime (")}<a class="term-tk" data-go="CRED">CRED</a>, <a class="term-tk" data-go="SPY RGM">SPY RGM</a>${tx(") como contexto, nunca sozinho.", ") as context, never alone.")}</li>
-        <li>${BR ? tx(`Grade de ${gLo}% a ${gHi}% do preço em passos de 1%, com interpolação linear só entre strikes existentes. Um ponto por strike (o mais negociado). Saem: vol fora de 3% a 300%, ponto mais de 50% longe dos vizinhos, opções com menos de 2 dias úteis e vencimentos com menos de 4 pontos. Prazo em dias úteis/252.`, `${gLo}% to ${gHi}% grid in 1% steps, with linear interpolation only between existing strikes. One point per strike (the most traded). Removed: vol outside 3% to 300%, points more than 50% away from neighbors, options with fewer than 2 business days and expiries with fewer than 4 points. Time in business days/252.`)
-          : tx(`Grade de ${gLo}% a ${gHi}% em passos de ${nf(passo * 100, 2)}%, com interpolação linear só entre strikes existentes (sem extrapolar). Saem da foto: vol fora de 1% a 300%, ponto mais de 50% longe dos vizinhos e opção cujo modelo usou um preço do ativo mais de 1% diferente.${s === "SPY" || s === "QQQ" ? "" : " Nas ações, o vencimento do próprio dia fica de fora."}`, `${gLo}% to ${gHi}% grid in ${nf(passo * 100, 2)}% steps, with linear interpolation only between existing strikes (no extrapolation). Removed: vol outside 1% to 300%, points more than 50% away from neighbors, and options whose model used an underlying price more than 1% off.${s === "SPY" || s === "QQQ" ? "" : " For single stocks, the same-day expiry is left out."}`)}</li></ul>
-      <p class="term-foot">${tx(`Construção de Roman Paolucci (Quant Guild), "How to Build a Live Volatility Surface in Python (Interactive Brokers)". ${BR ? "Fonte dos dados: B3, séries históricas (COTAHIST), fechamento do pregão; atualizado uma vez por dia." : s === "SPY" || s === "QQQ" ? "Fonte dos dados: Interactive Brokers, atrasados, atualizados a cada 15 minutos no pregão dos EUA." : "Fonte dos dados: Interactive Brokers, atrasados; cada ação é refeita a cada 2 a 3 horas de pregão."} Não é recomendação de investimento.`, `Build by Roman Paolucci (Quant Guild), "How to Build a Live Volatility Surface in Python (Interactive Brokers)". ${BR ? "Data: B3 historical series (COTAHIST), session close; updated once a day." : s === "SPY" || s === "QQQ" ? "Data: Interactive Brokers, delayed, refreshed every 15 minutes during US market hours." : "Data: Interactive Brokers, delayed; each stock is refreshed every 2 to 3 trading hours."} Not investment advice.`)}</p></div>`;
-    vsSurface(host.querySelector(".vs-3d canvas"), X, G, host.querySelector(".vs-tip"));
+      <ul class="term-list"><li>${tx(`Vol implícita (IV) é a oscilação anual que o preço da opção embute. “No dinheiro” é a opção com strike igual ao preço do ativo. Abaixo do preço usamos puts, acima calls (as mais negociadas de cada lado), de ${gLo}% a ${gHi}% do preço.`, `Implied vol (IV) is the annual move built into the option's price. “At the money” is the option whose strike equals the asset's price. Below the price we use puts, above it calls (the most traded on each side), from ${gLo}% to ${gHi}% of the price.`)}</li>
+        <li>${tx("A oscilação típica é de 1 desvio-padrão: no modelo, o preço fica dentro dela em cerca de 2 a cada 3 vezes. Não diz a direção.", "The typical move is 1 standard deviation: in the model, the price stays within it about 2 out of 3 times. It says nothing about direction.")}</li>
+        <li>${tx(`Skew: IV da put ${100 - pl}% abaixo do preço menos a da call ${ph - 100}% acima, em pontos percentuais (pp). Positivo é o comum: o mercado paga mais pela proteção de queda desde o crash de 1987. Compare o skew com ele mesmo em outros dias, não com um número fixo.`, `Skew: IV of the put ${100 - pl}% below the price minus the call ${ph - 100}% above, in percentage points (pp). Positive is common: the market has paid more for downside protection since the 1987 crash. Compare skew with itself on other days, not with a fixed number.`)}</li>
+        <li>${tx("Prazos: o comum é a vol subir com o prazo. Curto mais caro que longo (invertida) indica estresse ou evento próximo. Use com o VIX e o regime (", "Expiries: vol usually rises with maturity. Short pricier than long (inverted) signals stress or a near-term event. Use it with VIX and the regime (")}<a class="term-tk" data-go="CRED">CRED</a>, <a class="term-tk" data-go="SPY RGM">SPY RGM</a>${tx(") como contexto, nunca sozinho.", ") as context, never alone.")}</li>
+        <li>${BR ? tx(`Grade em passos de 1%, com interpolação linear só entre strikes existentes. Um ponto por strike (o mais negociado). Saem: vol fora de 3% a 300%, ponto mais de 12% fora da linha entre os vizinhos (preço velho), opções com menos de 2 dias úteis e vencimentos com menos de 4 pontos. Prazo em dias úteis/252, sem os feriados da B3.`, `Grid in 1% steps, with linear interpolation only between existing strikes. One point per strike (the most traded). Removed: vol outside 3% to 300%, points more than 12% off the line between neighbors (stale price), options with fewer than 2 business days and expiries with fewer than 4 points. Time in business days/252, excluding B3 holidays.`)
+          : tx(`Grade em passos de ${nf(passo * 100, 2)}%, com interpolação linear só entre strikes existentes. Saem da foto: vol fora de 1% a 300%, ponto mais de 50% longe dos vizinhos, opção cujo modelo usou um preço do ativo mais de 1% diferente e vencimento sem opção no dinheiro.${indice ? "" : " Nas ações, o vencimento do próprio dia fica de fora."} ${nf(X.n_pontos, 0)} opções nesta foto.`, `Grid in ${nf(passo * 100, 2)}% steps, with linear interpolation only between existing strikes. Removed: vol outside 1% to 300%, points more than 50% away from neighbors, options whose model used an underlying price more than 1% off and expiries without an at-the-money option.${indice ? "" : " For single stocks, the same-day expiry is left out."} ${nf(X.n_pontos, 0)} options in this snapshot.`)}</li></ul>
+      <p class="term-foot">${tx(`Construção de Roman Paolucci (Quant Guild), "How to Build a Live Volatility Surface in Python (Interactive Brokers)". ${BR ? "Fonte dos dados: B3, séries históricas (COTAHIST), uma vez por dia." : indice ? "Fonte dos dados: Interactive Brokers, atrasados, a cada 15 minutos no pregão dos EUA." : "Fonte dos dados: Interactive Brokers, atrasados, em rodízio durante o pregão dos EUA."} Não é recomendação de investimento.`, `Build by Roman Paolucci (Quant Guild), "How to Build a Live Volatility Surface in Python (Interactive Brokers)". ${BR ? "Data: B3 historical series (COTAHIST), once a day." : indice ? "Data: Interactive Brokers, delayed, every 15 minutes during US market hours." : "Data: Interactive Brokers, delayed, rotating during US market hours."} Not investment advice.`)}</p></div>`;
+    const redraw = vsSurface(host.querySelector(".vs-3d canvas"), X, G, host.querySelector(".vs-tip"), () => sel);
+    const sl = host.querySelector(".vs-sl"); let lw = 0, lh = 0;
+    const fatia = () => { const w = Math.floor(sl.clientWidth), h = Math.floor(sl.clientHeight); if (w < 60 || h < 60) return; lw = w; lh = h; sl.innerHTML = vsSlice(X, sel, w, h); };
+    fatia(); if (window.ResizeObserver) new ResizeObserver(() => { if (Math.abs(sl.clientWidth - lw) > 1 || Math.abs(sl.clientHeight - lh) > 1) fatia(); }).observe(sl);
     vsBusca(host);
     host.querySelectorAll("[data-vs-e]").forEach(b => b.onclick = () => {
-      host.querySelectorAll("[data-vs-e]").forEach(x => x.classList.toggle("on", x === b));
-      host.querySelector(".vs-sl").innerHTML = vsSlice(X.exps[+b.dataset.vsE], X.spot);
+      sel = +b.dataset.vsE; host.querySelectorAll("[data-vs-e]").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); fatia(); redraw();
     });
   }
 

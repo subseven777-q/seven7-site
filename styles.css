@@ -1218,8 +1218,7 @@ tr.held td.tk-cell,tr.held:hover td,tr.held.sel td{opacity:1}
 body.term-full{overflow:hidden}
 .term-panel .term-scroll{max-height:none}
 .term-panel.max .term-scroll{padding:12px 18px}
-.term-panel.max .vs-3d{height:min(56vh,560px)}
-.term-panel.max .vs-sl{min-height:0}
+.term-panel.max .vs-3d,.term-panel.max .vs-sl{height:min(56vh,560px)}
 .term-panel{background:var(--t-panel);border:1px solid var(--t-line);display:flex;flex-direction:column;min-width:0;min-height:0}
 .term-panel.focus{border-color:var(--t-amber);box-shadow:0 0 0 1px var(--t-amber) inset}
 .term-panel>header{display:flex;align-items:center;gap:8px;padding:4px 8px;background:#14161a;border-bottom:1px solid var(--t-line);
@@ -2181,39 +2180,53 @@ ol.lab-how li .lab-h3::before{content:counter(passo) ". "}
 @media (max-width:700px){.cr-top{grid-template-columns:1fr}}
 
 /* Terminal: superfície de volatilidade (VSUR) */
-.vs-warn{border:1px solid var(--t-amber);background:rgba(255,176,0,.08);color:var(--t-ink);padding:8px 10px;margin:2px 0 8px;font-size:12px;line-height:1.45}
-.vs-warn b{color:var(--t-amber);margin-right:6px}
-.vs-heat{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums;table-layout:fixed}
-.vs-heat th{color:var(--t-dim);font-weight:400;padding:3px 0;text-align:center}
+.vs-warn{border-left:3px solid var(--t-amber);background:rgba(255,176,0,.08);color:var(--t-ink);padding:5px 10px;margin:4px 0 8px;font-size:12px;line-height:1.45}
+.vs-warn summary{cursor:pointer;list-style:none}.vs-warn summary::-webkit-details-marker{display:none}
+.vs-warn summary u{color:var(--t-dim);text-underline-offset:2px;white-space:nowrap}
+.vs-warn b{color:var(--t-amber);margin-right:4px}.vs-warn p{margin:6px 0 2px;max-width:92ch}
+.vs-tools{padding:2px 0 6px;border-bottom:0}.vs-filtro{padding:0 0 6px;border-bottom:0}
+.vs-ter td,.vs-ter th{white-space:nowrap}.vs-kpis{margin:0 0 6px}.vs-kpis .st-k{flex:1 1 130px;min-width:0}
+.vs-resumo{color:var(--t-ink);font-size:13px;line-height:1.5;margin:0 0 8px;max-width:100ch}.vs-resumo b{color:var(--t-amber)}
+.vs-heat{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums;table-layout:fixed;margin-bottom:6px}
+.term-panel .vs-heat thead th,.term-panel .vs-lista thead th,.term-panel .vs-ter thead th{position:static;background:none;box-shadow:none}
+.vs-heat th{color:var(--t-dim);font-weight:400;padding:3px 0;text-align:center;overflow:visible;white-space:nowrap}
+.vs-heat th span{display:inline-block;margin:0 -20px}
+.vs-heat th:first-child span{margin:0}
 .vs-heat th:first-child,.vs-heat td:first-child{width:78px;text-align:left;background:none;color:var(--t-ink);padding-right:6px}
-.vs-heat td{text-align:center;color:#000;padding:5px 0;border:1px solid #000}
+.vs-heat td{text-align:center;color:#14080f;padding:5px 0;border:1px solid #000}
+.vs-heat td.vs-esc{color:#fff}.vs-heat td.vs-nd{background:#0d1015}
 .vs-heat th.vs-atm{color:var(--t-amber)}
-/* VSUR: superfície 3D + sorriso do vencimento */
-.vs-stage{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin:6px 0 10px}
+.vs-stage{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:10px;margin:0 0 10px}
 .vs-fig{margin:0;background:#07090c;border:1px solid var(--t-line);padding:8px 10px 6px;display:flex;flex-direction:column;gap:4px;min-width:0}
-.vs-fig figcaption{color:var(--t-ink);font-size:12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;justify-content:space-between}
-.vs-exps{display:flex;gap:4px;flex-wrap:wrap}
+.vs-fig figcaption{color:var(--t-ink);font-size:12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:26px}
+.vs-exps{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
 .vs-exps .term-chip{padding:2px 7px;font-size:11px}
-.vs-3d{position:relative;height:310px}
-.vs-3d canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+.vs-3d,.vs-sl{position:relative;height:255px}
+.vs-3d canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:pan-y}
 .vs-3d canvas:active{cursor:grabbing}
-.vs-tip{position:absolute;pointer-events:none;background:rgba(10,12,15,.94);border:1px solid var(--t-line);color:var(--t-dim);font-size:11px;padding:4px 7px;white-space:nowrap;z-index:2}
+.vs-tip{position:absolute;pointer-events:none;background:rgba(10,12,15,.94);border:1px solid var(--t-line);color:var(--t-ink);font-size:11px;padding:4px 7px;white-space:nowrap;z-index:2}
 .vs-tip b{color:#fcd9a8}
-.vs-sl{min-height:300px}
-.vs-slice{width:100%;height:auto;display:block;font-size:10px;font-family:ui-monospace,Menlo,Consolas,monospace}
-.vs-slice text{fill:rgba(230,235,240,.7)}
+.vs-sl{overflow:hidden}
+.vs-slice{display:block;font-size:11px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.vs-slice text{fill:rgba(236,240,244,.8)}.vs-slice .vs-ax{fill:rgba(236,240,244,.6)}
 .vs-slice .vs-plot{fill:#0d1117;stroke:rgba(255,255,255,.14)}
-.vs-slice .vs-gl{stroke:rgba(255,255,255,.06)}
-.vs-slice .vs-spot{stroke:#ff4d5e;stroke-dasharray:4 3;stroke-width:1.2}
-.vs-slice .vs-spot-t{fill:#ff4d5e}
-.vs-slice .vs-ln{fill:none;stroke:#38d6ee;stroke-width:1.6}
+.vs-slice .vs-gl{stroke:rgba(255,255,255,.07)}
+.vs-slice .vs-spot{stroke:var(--t-amber);stroke-dasharray:4 3;stroke-width:1.2}
+.vs-slice .vs-spot-t{fill:var(--t-amber)}
+.vs-slice .vs-ln{fill:none;stroke:#38d6ee;stroke-width:1.8}
+.vs-slice .vs-ln2{fill:none;stroke:rgba(236,240,244,.28);stroke-width:1.2}
 .vs-slice circle.vs-put{fill:#38d6ee}
 .vs-slice circle.vs-call{fill:#07090c;stroke:#38d6ee;stroke-width:1.4}
 .vs-key{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 3px 0 6px;vertical-align:middle}
 .vs-key.vs-put{background:#38d6ee}
 .vs-key.vs-call{border:1.4px solid #38d6ee}
+.vs-lista td{white-space:nowrap}.vs-lista td small{display:block;font-size:10.5px}.vs-lista td b{color:var(--t-ink)}
 .vs-busca{display:inline-flex;margin-left:4px}
 .vs-busca input{background:#07090c;border:1px solid var(--t-line);color:var(--t-ink);font:inherit;font-size:12px;padding:3px 8px;width:150px;text-transform:uppercase}
 .vs-busca input::placeholder{text-transform:none;color:var(--t-dim)}
 .vs-busca input:focus{outline:1px solid var(--t-amber);border-color:var(--t-amber)}
+@media(max-width:560px){.vs-3d,.vs-sl{height:270px}.term-panel.max .vs-3d,.term-panel.max .vs-sl{height:290px}
+.vs-heat{font-size:9px}.vs-heat th:first-child,.vs-heat td:first-child{width:50px;font-size:10px;padding-right:2px}
+.vs-kpis .st-k{flex-basis:42%}.vs-busca{margin-left:0;flex:1 1 100%}.vs-busca input{width:100%;font-size:16px}
+.vs-op{display:none}.vs-lista td,.vs-lista th{padding:4px 3px}}
 .term-table .term-tk.on{color:var(--t-amber);text-decoration:underline}
