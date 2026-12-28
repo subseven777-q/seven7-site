@@ -178,7 +178,21 @@
   const isElite = () => isMember();                       // plano único: todo assinante tem acesso completo
   const hasHedge = () => isMember();                      // plano único: o hedge é de todo assinante
 
-  let LANG = localStorage.getItem("seven7-lang") || "pt";   // padrão PT-BR (usuário novo entra em português)
+  /* Idioma inicial: ?lang=en|pt no link > escolha já salva > navegador. Só entra em inglês quem NÃO tem português no navegador
+     e não está em fuso do Brasil ou de Portugal. Buscadores ficam em português (o Googlebot se diz en-US e trocaria o texto indexado);
+     os guias (guia-*.html) só existem em português. A detecção não é gravada: o botão EN/PT continua mandando. */
+  const LANG_URL = (new URLSearchParams(location.search).get("lang") || "").toLowerCase();
+  if (LANG_URL === "en" || LANG_URL === "pt") localStorage.setItem("seven7-lang", LANG_URL);
+  const idiomaNavegador = () => {
+    try {
+      if (/bot|crawl|spider|slurp|lighthouse/i.test(navigator.userAgent) || /\/guia-/.test(location.pathname)) return "pt";
+      const ls = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "pt"];
+      if (ls.some(l => /^pt/i.test(l))) return "pt";
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+      return /^(Brazil\/|America\/(Sao_Paulo|Bahia|Fortaleza|Recife|Maceio|Belem|Manaus|Cuiaba|Campo_Grande|Porto_Velho|Boa_Vista|Rio_Branco|Araguaina|Santarem|Eirunepe|Noronha)|Europe\/Lisbon|Atlantic\/(Madeira|Azores))/.test(tz) ? "pt" : "en";
+    } catch (e) { return "pt"; }
+  };
+  let LANG = localStorage.getItem("seven7-lang") || idiomaNavegador();
   const locale = () => (LANG === "en" ? "en-US" : "pt-BR");
   const MONTHS = { en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], pt: ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"] };
   const nf = (v, d = 1) => new Intl.NumberFormat(locale(), { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
