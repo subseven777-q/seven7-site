@@ -1,19 +1,19 @@
 {
-  "last_run": "2026-12-27T22:18:27+00:00",
+  "last_run": "2026-12-28T22:17:45+00:00",
   "success": true,
-  "data_through": "2026-12-24",
+  "data_through": "2026-12-28",
   "steps": [
     {
       "step": "update_data",
       "ok": true,
       "returncode": 0,
-      "seconds": 47.0
+      "seconds": 52.0
     },
     {
       "step": "build_earnings",
       "ok": true,
       "returncode": 0,
-      "seconds": 292.0
+      "seconds": 7.0
     },
     {
       "step": "build_metrics",
@@ -25,25 +25,25 @@
       "step": "build_risk_levels",
       "ok": true,
       "returncode": 0,
-      "seconds": 215.0
+      "seconds": 185.0
     },
     {
       "step": "compute_fscores",
       "ok": true,
       "returncode": 0,
-      "seconds": 4.0
+      "seconds": 3.0
     },
     {
       "step": "compute_formulas",
       "ok": true,
       "returncode": 0,
-      "seconds": 3.0
+      "seconds": 2.0
     },
     {
       "step": "build_dividends",
       "ok": true,
       "returncode": 0,
-      "seconds": 72.0
+      "seconds": 83.0
     },
     {
       "step": "push_signals",
@@ -61,55 +61,55 @@
       "step": "update_portfolios",
       "ok": true,
       "returncode": 0,
-      "seconds": 4.0
+      "seconds": 3.0
     },
     {
       "step": "portfolio_analytics",
       "ok": true,
       "returncode": 0,
-      "seconds": 16.0
+      "seconds": 17.0
     },
     {
       "step": "quant_matrix",
       "ok": true,
       "returncode": 0,
-      "seconds": 21.0
+      "seconds": 33.0
     },
     {
       "step": "push_notify",
       "ok": true,
       "returncode": 0,
-      "seconds": 4.0
+      "seconds": 3.0
     },
     {
       "step": "weekly_email",
       "ok": true,
       "returncode": 0,
-      "seconds": 4.0
+      "seconds": 3.0
     },
     {
       "step": "compute_betas",
       "ok": true,
       "returncode": 0,
-      "seconds": 4.0
+      "seconds": 3.0
     },
     {
       "step": "build_sectors",
       "ok": true,
       "returncode": 0,
-      "seconds": 111.0
+      "seconds": 225.0
     },
     {
       "step": "build_regimes",
       "ok": true,
       "returncode": 0,
-      "seconds": 49.0
+      "seconds": 59.0
     },
     {
       "step": "build_credito",
       "ok": true,
       "returncode": 0,
-      "seconds": 64.0
+      "seconds": 65.0
     },
     {
       "step": "build_volsup_br",
@@ -121,19 +121,19 @@
       "step": "measure_theta",
       "ok": true,
       "returncode": 0,
-      "seconds": 4.0
+      "seconds": 2.0
     },
     {
       "step": "markov3_monitor",
       "ok": true,
       "returncode": 0,
-      "seconds": 3.0
+      "seconds": 130.0
     },
     {
       "step": "push_member_payloads",
       "ok": true,
       "returncode": 0,
-      "seconds": 2.0
+      "seconds": 1.0
     },
     {
       "step": "build_artifact",
