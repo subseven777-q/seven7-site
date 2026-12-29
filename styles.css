@@ -1246,7 +1246,7 @@ body.term-full{overflow:hidden}
 .term .up{color:var(--t-up)}.term .dn{color:var(--t-dn)}
 .term-tk{color:var(--t-amber)!important;font-weight:700;cursor:pointer}
 .term-st{padding:0 5px;border:1px solid var(--t-line)}.term-st.up{border-color:var(--t-up)}
-.term-2col{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.term-2col{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
 .term-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
 .term-tile{border:1px solid var(--t-line);padding:6px 8px;background:#0e1114}
 .tt-l{color:var(--t-dim);font-size:11px}.tt-v{font-size:18px;font-weight:700;color:var(--t-amber)}.tt-s{color:var(--t-dim);font-size:10px}
@@ -2265,4 +2265,17 @@ ol.lab-how li .lab-h3::before{content:counter(passo) ". "}
   .st-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}.st-k{min-width:0}
   .term-panel.max .st-cv{height:34vh}
   .st-bars em{display:none}.term-panel.max .st-bars em{display:block;font-size:9px}
+}
+
+/* tela cheia em duas colunas (STRAT, HDG, BTMM) */
+.fs-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
+.fs-2 .term-table{width:100%}.fs-2>div>.term-sub:first-child{margin-top:4px}
+.term-panel.max .fs-2 .term-tiles{grid-template-columns:repeat(auto-fit,minmax(124px,1fr))}.term-panel.max .fs-2 .term-tile{padding:10px 11px}.term-panel.max .fs-2 .tt-v{font-size:20px;white-space:nowrap}
+.hg-g{display:grid;grid-template-columns:130px 1fr;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--t-line);font-size:14px}
+.hg-l{display:flex;align-items:center;gap:10px;height:24px}.hg-l i{display:block;height:16px;min-width:2px;max-width:calc(100% - 70px);background:#6b7280}.hg-l i.c{background:var(--t-amber)}.hg-l b{font-variant-numeric:tabular-nums}
+@media (max-width:720px){
+  /* SECT: setor, dia, período escolhido e 12M; o resto aparece deitando o celular */
+  .sx-tb tr>*:nth-child(2),.sx-tb tr>*:nth-child(n+4):nth-child(-n+7),.sx-tb tr>*:nth-child(n+9){display:none}
+  .sx-tb.per-r5d tr>*:nth-child(4),.sx-tb.per-r1m tr>*:nth-child(5),.sx-tb.per-r3m tr>*:nth-child(6),.sx-tb.per-ytd tr>*:nth-child(7){display:table-cell}
+  .st-tab td:nth-child(2) small,.st-tab td:nth-child(2) br{display:none}
 }
