@@ -7,7 +7,7 @@
   "use strict";
   const $ = (s, r = document) => r.querySelector(s);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  let API = null, ROOT = null, NEWS = null, MACRO = null, INTRA = {}, SIGS = null, PF = null, REGIME = null, HEDGES = null, SECTS = null, REGS = null, RGID = null;
+  let API = null, ROOT = null, NEWS = null, MACRO = null, INTRA = {}, SIGS = null, PF = null, REGIME = null, HEDGES = null, SECTS = null, REGRA = null, REGS = null, RGID = null;
   const LS = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
                set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sem storage: segue sem salvar */ } } };
   const PT = () => !API || API.lang !== "en";
@@ -65,6 +65,7 @@
       catch (e) { INTRA[m] = null; }
     }
     try { const r = await fetch(`data/regime.json?t=${Math.floor(Date.now() / 60000)}`); if (r.ok) REGIME = await r.json(); } catch (e) { /* mantém o último bom */ }
+    try { const r = await fetch(`data/regime_regra.json?t=${Math.floor(Date.now() / 600000)}`); if (r.ok) REGRA = await r.json(); } catch (e) { /* mantém o último bom */ }
     try { const r = await fetch(`data/sectors.json?t=${Math.floor(Date.now() / 60000)}`); if (r.ok) SECTS = await r.json(); } catch (e) { /* mantém o último bom */ }
     try { const r = await fetch(`data/regimes.json?t=${Math.floor(Date.now() / 600000)}`); if (r.ok) REGS = await r.json(); } catch (e) { /* mantém o último bom */ }
     try { const r = await fetch(`data/regime_intradiario.json?t=${Math.floor(Date.now() / 60000)}`); if (r.ok) RGID = await r.json(); } catch (e) { /* mantém o último bom */ }
@@ -288,6 +289,18 @@
     if (API.sb && API.member && !API.preview && !SIGS) {
       try { const { data } = await API.sb.from("signals").select("ticker,market,state,price,entry,stop,tp,updated_at"); SIGS = (data || []).filter(x => !x.ticker.startsWith("__")); } catch (e) { SIGS = null; }
     }
+    const mx = !!host.closest(".max"), volMax = Math.max(40, ...["BR", "US"].flatMap(k => (REGIME && REGIME[k] ? [REGIME[k].vol20, REGIME[k].vol252] : [])));   // mesma escala nos dois cartões
+    // regra pública do estresse: fechamento do índice abaixo da média de 100 pregões
+    const regra = k => {
+      const G = REGRA && REGRA[k]; if (!G) return "";
+      const lado = G.stress ? tx("abaixo", "below") : tx("acima", "above");
+      return `<p class="reg-regra">${tx(`<b>${esc(G.index)}</b> fechou em ${nf(G.close)}, <b class="${G.stress ? "dn" : "up"}">${nf(Math.abs(G.dist), 1)}% ${lado}</b> da média de ${REGRA.media} pregões (${nf(G.mm)}). Está assim desde ${dLoc(G.desde)}, há ${G.pregoes} ${G.pregoes === 1 ? "pregão" : "pregões"}.`,
+          `<b>${esc(G.index)}</b> closed at ${nf(G.close)}, <b class="${G.stress ? "dn" : "up"}">${nf(Math.abs(G.dist), 1)}% ${lado}</b> its ${REGRA.media}-session average (${nf(G.mm)}). That has held since ${dLoc(G.desde)}, ${G.pregoes} session${G.pregoes === 1 ? "" : "s"}.`)}</p>`;
+    };
+    const grafico = k => {
+      const G = REGRA && REGRA[k]; if (!G) return "";
+      return `<div class="reg-cv">${curva(G.curva, [{ k: "c", cor: "var(--t-amber)", nome: G.index }, { k: "m", cor: "var(--t-blue)", nome: tx(`média de ${REGRA.media} pregões`, `${REGRA.media}-session average`) }], 1, true)}</div>`;
+    };
     const bloco = (k, nome) => {
       const R = REGIME && REGIME[k], b = breadth(k.toLowerCase());
       const h = (HEDGES || []).find(x => x.ticker === (k === "BR" ? "__HEDGE_BR__" : "__HEDGE__"));
@@ -295,15 +308,16 @@
       const at = sg ? sg.filter(x => x.state === "ACTIVE").length : null, wt = sg ? sg.filter(x => x.state === "WAITING").length : null;
       const bar = (v, max) => `<span class="tq-bar"><i style="width:${Math.max(2, Math.min(100, v / max * 100))}%"></i></span>`;
       return `<div class="reg-blk"><div class="reg-head"><b>${nome}</b>${R ? `<span class="reg-st ${R.stress ? "s-al" : "s-ok"}">${R.stress ? tx("ESTRESSE", "STRESS") : tx("CALMO", "CALM")}</span>` : ""}</div>
-        ${R ? `<p class="reg-txt">${R.stress ? tx(`A tendência de fundo do índice está fraca${R.ret20 > 0 ? ", mesmo com alta nos últimos 20 dias" : ""}. As estratégias Seven7 reduzem a exposição a ações e elevam a proteção.`, `The index's underlying trend is weak${R.ret20 > 0 ? ", even with a gain over the last 20 days" : ""}. Seven7 strategies cut equity exposure and raise protection.`)
-          : tx("O índice está firme. As estratégias Seven7 operam normalmente.", "The index is firm. Seven7 strategies run normally.")}</p>
+        ${R ? `${regra(k)}<p class="reg-txt">${R.stress ? tx(`Fechar abaixo dessa média é o que chamamos de estresse${R.ret20 > 0 ? ", mesmo com alta nos últimos 20 dias" : ""}. A partir do pregão seguinte, o Markov 3 (nossa estratégia de ações) para de abrir compras e o peso da proteção sobe de 15% para 30%.`, `A close below that average is what we call stress${R.ret20 > 0 ? ", even with a gain over the last 20 days" : ""}. From the next session, Markov 3 (our stock strategy) stops opening new buys and the hedge weight goes from 15% to 30%.`)
+          : tx("Fechar acima dessa média é o que chamamos de calmo. O Markov 3 (nossa estratégia de ações) opera normalmente e a proteção fica em 15%.", "A close above that average is what we call calm. Markov 3 (our stock strategy) runs normally and the hedge stays at 15%.")}</p>
+        ${mx ? grafico(k) : ""}
         <table class="term-table reg-tb"><tbody>
-          <tr><td>${tx("Volatilidade 20 dias", "20-day volatility")}<br>${bar(R.vol20, Math.max(R.vol20, R.vol252) * 1.1)}</td><td class="num ${R.vol20 > R.vol252 * 1.3 ? "dn" : ""}">${nf(R.vol20, 1)}%</td></tr>
-          <tr><td>${tx("Volatilidade 1 ano", "1-year volatility")}<br>${bar(R.vol252, Math.max(R.vol20, R.vol252) * 1.1)}</td><td class="num">${nf(R.vol252, 1)}%</td></tr>
+          <tr><td>${tx("Volatilidade 20 dias", "20-day volatility")}<br>${bar(R.vol20, volMax)}${R.vol20 > R.vol252 * 1.3 ? `<small>${tx("bem acima do normal do ano", "well above the past year")}</small>` : ""}</td><td class="num ${R.vol20 > R.vol252 * 1.3 ? "dn" : ""}">${nf(R.vol20, 1)}%</td></tr>
+          <tr><td>${tx("Volatilidade 1 ano", "1-year volatility")}<br>${bar(R.vol252, volMax)}</td><td class="num">${nf(R.vol252, 1)}%</td></tr>
           <tr><td>${tx("Retorno 20 dias", "20-day return")} <small>${esc(R.index)}</small></td><td class="num ${cls(R.ret20)}">${pct(R.ret20, 1)}</td></tr>
           ${(() => { const H = REGS && REGS.mercados && REGS.mercados[k]; const ia = H && H.ativos[H.indice]; const q = ia && ia.quinzena; if (!q) return "";
             const n = H.n, hi = Object.values(H.ativos).filter(x => x.quinzena && x.quinzena.e === 2).length;
-            return `<tr><td>${tx("Regime de volatilidade", "Volatility regime")} <small>${esc(H.indice)} · <span class="${velho(ia.data) ? "dn" : ""}">${tx("preços até", "prices to")} ${dBR(ia.data)}</span></small><br><small>${tx(`há ${q.dias} d · ${nf(hi / n * 100, 0)}% dos ativos em alta · `, `${q.dias} d · ${nf(hi / n * 100, 0)}% of assets high · `)}<a class="term-tk" data-go="${esc(H.indice)} RGM">RGM</a> · <a class="term-tk" data-go="RMAP ${k}">RMAP</a></small></td><td class="num">${rgChip(q.e)}</td></tr>`; })()}
+            return `<tr><td>${tx("Regime de volatilidade", "Volatility regime")} <small>${esc(H.indice)} · <span class="${velho(ia.data) ? "dn" : ""}">${tx("preços até", "prices to")} ${dBR(ia.data)}</span></small><br><small>${tx(`há ${q.dias} d · ${nf(hi / n * 100, 0)}% dos ativos com volatilidade alta · `, `${q.dias} d · ${nf(hi / n * 100, 0)}% of assets with high volatility · `)}<a class="term-tk" data-go="${esc(H.indice)} RGM">RGM</a> · <a class="term-tk" data-go="RMAP ${k}">RMAP</a></small></td><td class="num">${rgChip(q.e)}</td></tr>`; })()}
           ${b ? `<tr><td>${tx("Amplitude hoje", "Breadth today")}<br><small>${b.up} ▲ · ${b.dn} ▼ · ${tx("média", "avg")} ${pct(b.avg, 2)}</small></td><td class="num">${nf(b.pct, 0)}%</td></tr>` : ""}
           ${at != null ? `<tr><td>${tx("Markov 3: sinais ativos", "Markov 3: active signals")}<br><small>${wt} ${tx("aguardando", "waiting")} · <a class="term-tk" data-go="SIG ${k}">SIG ${k}</a></small></td><td class="num">${at}</td></tr>` : ""}
           ${h ? `<tr><td>${tx("Proteção recomendada", "Recommended hedge")}<br><small>${k === "BR" ? "DOLA11" : "KMLM"}${h.price ? " · " + nf(h.price) : ""}</small></td><td class="num">${nf(h.pct_in_range, 0)}%</td></tr>` : ""}
@@ -311,6 +325,7 @@
     };
     host.innerHTML = `<div class="term-scroll"><div class="reg-grid">${bloco("BR", tx("Brasil", "Brazil"))}${bloco("US", tx("EUA", "US"))}</div>
       ${API.member ? "" : `<p class="term-foot">${tx("Sinais do Markov 3 e proteção recomendada aparecem nos planos Pro e Elite.", "Markov 3 signals and the recommended hedge are in the Pro and Elite plans.")} <a href="plans.html">${tx("Ver planos", "See plans")}</a></p>`}
+      <p class="term-foot">${tx("O que a proteção mudou no passado", "What the hedge changed in the past")}: <a class="term-tk" data-go="HDG US">HDG US</a> · <a class="term-tk" data-go="HDG BR">HDG BR</a></p>
       <div class="term-foot">${tx("Amplitude: universo Seven7 (IBrX / S&P 100), com atraso. Volatilidade: retornos diários do", "Breadth: Seven7 universe (IBrX / S&P 100), delayed. Volatility: daily returns of")} BOVA11 / SPY${["BR", "US"].filter(k => REGIME && REGIME[k]).map(k => { const R = REGIME[k]; return ` · ${k === "BR" ? tx("Brasil", "Brazil") : tx("EUA", "US")}: ${tx("preço de", "price of")} ${dBR(R.dia || REGIME.asof)}${R.hora ? " " + esc(R.hora) + (k === "US" ? " NY" : "") : ""}`; }).join("")}. ${tx("O regime de volatilidade é calculado uma vez por dia, com o último fechamento disponível.", "The volatility regime is computed once a day, on the latest available close.")}</div></div>`;
   }
   // ---- SECT: setorização (cestas de pesos iguais do universo Seven7) + ETF setorial SPDR nos EUA ----
@@ -584,17 +599,17 @@
     const ok = out.filter(([i]) => i / (n - 1) > 0.03 && i / (n - 1) < 0.97), k = Math.ceil(ok.length / 6);
     return ok.filter((_, q) => q % k === 0);
   }
-  function curva(pts, series, base = 1) {
+  function curva(pts, series, base = 1, preco = false) {
     if (!pts || pts.length < 2) return "";
-    const W = 1000, H = 400, n = pts.length, r = v => (v / base - 1) * 100, vals = [0];
+    const W = 1000, H = 400, n = pts.length, r = v => (preco ? v : (v / base - 1) * 100), vals = preco ? [] : [0];
     series.forEach(s => pts.forEach(p => { const v = p[s.k]; if (v != null && isFinite(v)) vals.push(r(v)); }));
     let lo = Math.min(...vals), hi = Math.max(...vals); const st = passo((hi - lo) || 1, 5), fg = ((hi - lo) || 1) * 0.05; lo -= fg; hi += fg;
     const y = v => (hi - v) / (hi - lo) * H, x = j => j / (n - 1) * W, tk = []; for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) tk.push(Math.abs(v) < st / 1e6 ? 0 : v);
     const path = k => { let a = true; return pts.map((p, j) => { if (p[k] == null) { a = true; return ""; } const c = a ? "M" : "L"; a = false; return `${c}${x(j).toFixed(1)},${y(r(p[k])).toFixed(1)}`; }).join(""); };
     const xs = datasEixo(pts.map(p => p.d)), ult = k => { for (let j = n - 1; j >= 0; j--) if (pts[j][k] != null) return r(pts[j][k]); return null; };
-    return `<div class="st-leg">${series.map(s => `<span><i style="background:${s.cor}"></i>${esc(s.nome)} <b class="${cls(ult(s.k))}">${pct(ult(s.k), Math.abs(ult(s.k)) < 10 ? 2 : 1)}</b></span>`).join("")}<span class="term-dim">${tx("retorno acumulado", "cumulative return")} · ${dLoc(pts[0].d)} → ${dLoc(pts[n - 1].d)}</span></div>
-      <div class="st-cv"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${tx("Retorno acumulado", "Cumulative return")}">${tk.map(v => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? "z" : "g"}"/>`).join("")}${series.slice().reverse().map(s => `<path d="${path(s.k)}" fill="none" stroke="${s.cor}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`).join("")}</svg>
-      ${tk.map(v => `<span class="y" style="top:${(y(v) / H * 100).toFixed(2)}%">${nf(v, st < 1 ? 1 : 0)}%</span>`).join("")}${xs.map(([i, t]) => `<span class="x" style="left:${(i / (n - 1) * 100).toFixed(2)}%">${t}</span>`).join("")}</div>`;
+    return `<div class="st-leg">${series.map(s => `<span><i style="background:${s.cor}"></i>${esc(s.nome)} <b class="${preco ? "" : cls(ult(s.k))}">${preco ? nf(ult(s.k)) : pct(ult(s.k), Math.abs(ult(s.k)) < 10 ? 2 : 1)}</b></span>`).join("")}<span class="term-dim">${preco ? "" : tx("retorno acumulado", "cumulative return") + " · "}${dLoc(pts[0].d)} → ${dLoc(pts[n - 1].d)}</span></div>
+      <div class="st-cv"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${preco ? series.map(s => esc(s.nome)).join(" × ") : tx("Retorno acumulado", "Cumulative return")}">${tk.map(v => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? "z" : "g"}"/>`).join("")}${series.slice().reverse().map(s => `<path d="${path(s.k)}" fill="none" stroke="${s.cor}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`).join("")}</svg>
+      ${tk.map(v => `<span class="y" style="top:${(y(v) / H * 100).toFixed(2)}%">${nf(v, st < 1 ? 1 : 0)}${preco ? "" : "%"}</span>`).join("")}${xs.map(([i, t]) => `<span class="x" style="left:${(i / (n - 1) * 100).toFixed(2)}%">${t}</span>`).join("")}</div>`;
   }
   const MK_NOME = { US: ["EUA", "US"], BR: ["Brasil", "Brazil"], GL: ["Global", "Global"] };
   const mkChips = (fn, ks, cur) => `<div class="term-tools">${ks.map(k => `<button class="term-chip ${k === cur ? "on" : ""}" data-go="${fn} ${k}">${tx(...MK_NOME[k])}</button>`).join("")}</div>`;
@@ -653,22 +668,24 @@
       <p class="term-hint"><a href="dividends.html">${tx("Carteira completa e regras", "Full portfolio and rules")} →</a></p>${stFoot()}</div>`;
   }
   async function hdgFn(host, a) {
-    const { m } = await stLoad(), k = mk(a) === "BR" ? "BR" : "US", x = m && m[k === "BR" ? "hedge_br" : "hedge"];
+    const { m } = await stLoad(), k = mk(a) === "BR" ? "BR" : "US", x = m && m[k === "BR" ? "hedge_br" : "hedge"], R = REGRA && REGRA[k];
     if (!x) { host.innerHTML = `<div class="term-empty">${tx("Sem dados do hedge.", "No hedge data.")}</div>`; return; }
     const r = (l, a1, b1, inv) => `<tr><td>${l}</td><td class="num">${a1}</td><td class="num ${inv ? "" : ""}">${b1}</td></tr>`;
-    const par = [[tx("Queda máxima", "Max drawdown"), "max_dd"], [tx("Pior ano", "Worst year"), "worst_year"], [tx("Volatilidade", "Volatility"), "ann_vol"], [tx("Retorno ao ano", "CAGR"), "cagr"]];
+    const par = [[tx("Queda máxima", "Max drawdown"), "max_dd"], [tx("Pior ano", "Worst year"), "worst_year"], [tx("Volatilidade", "Volatility"), "ann_vol"], [tx("Retorno ao ano", "CAGR"), "cagr"]].filter(([, q]) => q !== "worst_year" || x.period.years >= 3);
     const mxb = Math.max(...par.flatMap(([, q]) => [Math.abs(x.unhedged[q]), Math.abs(x.hedged[q])]), 1);
     const val = (o, q) => (q === "max_dd" ? -Math.abs(o[q]) : o[q]), bar = (o, q, c) => `<div class="hg-l"><i class="${c}" style="width:${(Math.abs(o[q]) / mxb * 100).toFixed(1)}%"></i><b>${q === "ann_vol" ? nf(o[q], 1) + "%" : pct(val(o, q), 1)}</b></div>`;
+    const evo = x.curva && x.curva.length > 2 ? `<div class="term-sub">${tx("Simulação: evolução com e sem proteção", "Backtest: growth, hedged and unhedged")}</div>${curva(x.curva, [{ k: "h", cor: "var(--t-amber)", nome: tx("com proteção", "hedged") }, { k: "u", cor: "#8b94a3", nome: tx("sem proteção", "unhedged") }])}` : "";
     const lado = host.closest(".max") && host.clientWidth >= 1100 ? `<div class="hg-b"><div class="term-sub">${tx("O que a proteção muda", "What the hedge changes")}</div><div class="st-leg"><span><i style="background:#6b7280"></i>${tx("sem proteção", "unhedged")}</span><span><i style="background:var(--t-amber)"></i>${tx("com proteção", "hedged")}</span></div>
       ${par.map(([l, q]) => `<div class="hg-g"><span>${l}</span><div>${bar(x.unhedged, q, "")}${bar(x.hedged, q, "c")}</div></div>`).join("")}</div>` : "";
     host.innerHTML = `${mkChips("HDG", ["US", "BR"], k)}<div class="term-scroll">${lado ? '<div class="fs-2"><div>' : ""}<div class="term-sub">${tx("Sinal de Hedge", "Hedge signal")} · ${k} <small class="term-dim">${dLoc(x.period.start)} → ${dLoc(x.period.end)}</small></div>
-      <p class="term-hint">${tx(`Um ativo de proteção descorrelacionado (correlação ${nf(x.corr_to_equity, 2)} com as ações) com ${x.base_weight}% da carteira em dias normais e ${x.stress_weight}% quando o regime de mercado entra em estresse (veja <a class="term-tk" data-go="REG">REG</a>).`,
-        `An uncorrelated hedge asset (correlation ${nf(x.corr_to_equity, 2)} to equities) at ${x.base_weight}% of the portfolio on normal days and ${x.stress_weight}% when the market regime turns to stress (see <a class="term-tk" data-go="REG">REG</a>).`)}</p>
+      <p class="term-hint">${tx(`${x.corr_to_equity < -0.3 ? "Um ativo que tende a andar ao contrário das ações" : "Um ativo pouco ligado às ações"} (correlação ${nf(x.corr_to_equity, 2)}) com ${x.base_weight}% da carteira em dias normais e ${x.stress_weight}% em estresse: quando o índice fecha abaixo da média de 100 pregões.`,
+        `${x.corr_to_equity < -0.3 ? "An asset that tends to move against stocks" : "An asset with little link to stocks"} (correlation ${nf(x.corr_to_equity, 2)}) at ${x.base_weight}% of the portfolio on normal days and ${x.stress_weight}% in stress: when the index closes below its 100-session average.`)}</p>
+      ${R ? `<p class="reg-regra">${tx("Regime agora", "Regime now")}: <b class="${R.stress ? "dn" : "up"}">${R.stress ? tx("estresse", "stress") : tx("calmo", "calm")}</b> ${tx("desde", "since")} ${dLoc(R.desde)} · <a class="term-tk" data-go="REG">REG</a></p>` : ""}
       <table class="term-table"><thead><tr><th></th><th class="num">${tx("Sem proteção", "Unhedged")}</th><th class="num">${tx("Com proteção", "Hedged")}</th></tr></thead><tbody>
       ${r(tx("Ret. a.a.", "CAGR"), pct(x.unhedged.cagr), pct(x.hedged.cagr))}${r("Sharpe", nf(x.unhedged.sharpe), nf(x.hedged.sharpe))}
       ${r(tx("Volatilidade", "Volatility"), nf(x.unhedged.ann_vol, 1) + "%", nf(x.hedged.ann_vol, 1) + "%")}${r(tx("Queda máx.", "Max DD"), "-" + nf(x.unhedged.max_dd, 1) + "%", "-" + nf(x.hedged.max_dd, 1) + "%")}
-      ${r(tx("Pior ano", "Worst year"), pct(x.unhedged.worst_year, 1), pct(x.hedged.worst_year, 1))}</tbody></table>
-      ${x.period.years < 3 ? `<p class="term-hint">${tx(`Histórico curto (${nf(x.period.years, 1)} ano): leia como indicação, não como prova.`, `Short history (${nf(x.period.years, 1)} year): read it as an indication, not proof.`)}</p>` : ""}${stFoot()}${lado ? `</div>${lado}</div>` : ""}</div>`;
+      ${x.period.years >= 3 ? r(tx("Pior ano", "Worst year"), pct(x.unhedged.worst_year, 1), pct(x.hedged.worst_year, 1)) : ""}</tbody></table>
+      ${x.period.years < 3 ? `<p class="term-hint">${tx(`Histórico curto (${nf(x.period.years, 1)} ano): leia como indicação, não como prova.`, `Short history (${nf(x.period.years, 1)} year): read it as an indication, not proof.`)}</p>` : ""}${lado || evo}${stFoot()}${lado ? `</div><div class="hg-b">${evo}</div></div>` : ""}</div>`;
   }
   async function iaFn(host, a) {
     const { i } = await stLoad(), k = mk(a) === "BR" ? "BR" : "US", L = i && i.livros && i.livros[k];
