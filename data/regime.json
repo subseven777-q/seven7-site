@@ -1,1 +1,1 @@
-{"asof": "2026-12-29", "US": {"stress": true, "index": "SPY", "vol20": 20.5, "vol252": 15.9, "ret20": -1.0, "hora": "15:55", "dia": "2026-12-30"}, "BR": {"stress": true, "index": "BOVA11", "vol20": 15.3, "vol252": 25.8, "ret20": -5.8, "hora": "16:55", "dia": "2026-12-30"}, "vivo": "2026-12-30T21:02:04+00:00"}
+{"asof": "2026-12-30", "US": {"stress": true, "index": "SPY", "vol20": 20.5, "vol252": 15.9, "ret20": -1.0}, "BR": {"stress": true, "index": "BOVA11", "vol20": 15.3, "vol252": 25.8, "ret20": -5.8}}
