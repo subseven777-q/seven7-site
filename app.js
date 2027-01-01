@@ -246,7 +246,7 @@
     "nav.metrics": { en: "Metrics", pt: "Métricas" },
     "nav.signals": { en: "Live", pt: "Ao vivo" },
     "nav.ia": { en: "AI portfolios", pt: "Carteiras de IA" },
-    "nav.estr": { en: "Rules and prompts", pt: "Regras e prompts" },
+    "nav.hedge": { en: "Hedge Fund", pt: "Hedge Fund" },
     "nav.dividends": { en: "Dividends", pt: "Dividendos" },
     "nav.members": { en: "Members", pt: "Membros" },
     "legal.kicker": { en: "LEGAL", pt: "LEGAL" },
@@ -1164,6 +1164,7 @@
         [true, { en: "💰 Both dividend income portfolios (US + Brazil)", pt: "💰 As duas carteiras de renda com dividendos (EUA + Brasil)" }],
         [true, { en: "Exclusive Hedge signal — KMLM (US) and DOLA11 (Brazil) for market stress", pt: "Sinal de Hedge exclusivo — KMLM (EUA) e DOLA11 (Brasil) para o estresse de mercado" }, "hot"],
         [true, { en: "🍒 Optional income layer on the signals, for larger portfolios", pt: "🍒 Camada de renda opcional nos sinais, para carteiras maiores" }],
+        [true, { en: "Personal Hedge Fund: every live position of 10 automated strategies, with full rules and AI prompts", pt: "Hedge Fund Pessoal: cada posição ao vivo de 10 estratégias automáticas, com a regra completa e o prompt para a sua IA" }, "hot"],
         [true, { en: "Live positions + watchlist and complete strategy metrics", pt: "Posições ao vivo + watchlist e métricas completas das estratégias" }],
         [true, { en: "Full portfolio spreadsheet in Excel (charts + risk)", pt: "Planilha completa da carteira em Excel (gráficos + risco)" }],
         [true, { en: "YouTube members area — weekly videos & community", pt: "Área de membros no YouTube — vídeos semanais e comunidade" }],
@@ -1224,14 +1225,14 @@
           <a href="index.html#quantificar" data-page="home" style="--tone:var(--c-cyan)">${ic("gauge")}<span data-i18n="nav.quant"></span></a>
           <a href="terminal.html" data-page="terminal" style="--tone:var(--c-amber)">${ic("pulse")}<span data-i18n="nav.terminal"></span></a>
           <a href="ferramentas.html" data-page="tools" style="--tone:var(--c-green)">${ic("target")}<span data-i18n="nav.tools"></span></a>
-          <div class="nav-drop" data-pages="performance dividends signals ia estrategias">
+          <a href="hedge-fund.html" data-page="hedge" style="--tone:var(--c-blue)">${ic("layers")}<span data-i18n="nav.hedge"></span></a>
+          <div class="nav-drop" data-pages="performance dividends signals ia">
             <a href="performance.html" class="nav-drop-btn" style="--tone:var(--c-violet)">${ic("trend")}<span data-i18n="nav.strats"></span><span class="nav-caret">▾</span></a>
             <div class="nav-drop-menu">
               <a href="performance.html" data-page="performance">${ic("trend")}<span data-i18n="nav.stratM3"></span></a>
               <a href="dividends.html" data-page="dividends">${ic("coins")}<span data-i18n="nav.dividends"></span></a>
               <a href="signals.html" data-page="signals">${ic("live")}<span data-i18n="nav.signals"></span></a>
               <a href="carteira-ia.html" data-page="ia">${ic("pulse")}<span data-i18n="nav.ia"></span></a>
-              <a href="estrategias.html" data-page="estrategias">${ic("target")}<span data-i18n="nav.estr"></span></a>
             </div>
           </div>
           <a href="plans.html" data-page="plans" style="--tone:var(--c-rose)">${ic("tag")}<span data-i18n="nav.plans"></span></a>

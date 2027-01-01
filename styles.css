@@ -2333,3 +2333,6 @@ ol.lab-how li .lab-h3::before{content:counter(passo) ". "}
   .pp-det.mini .pp-graf{flex:none;height:170px}.pp-det.mini .pp-kpi{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){.pp-oque>div{grid-template-columns:minmax(0,1fr)}.pp-tb th:nth-child(5),.pp-tb td:nth-child(5){display:none}.pp-fx{flex-wrap:wrap;margin-right:0;line-height:1.45}.pp-fx span:nth-child(2){order:3;flex:0 0 100%}.pp-fx span:nth-child(3){margin-right:66px}}
 @media(prefers-reduced-motion:reduce){.pp-v.sobe,.pp-v.desce,.pp-graf.carrega::after{animation:none}}
+/* menu com o Hedge Fund: sem ícones entre 1181 e 1400 px para caber numa linha */
+@media(min-width:1181px) and (max-width:1400px){.nav-links>a>.ic,.nav-drop-btn>.ic{display:none}}
+@media(min-width:1181px){.nav-cta .btn{white-space:nowrap!important}}
