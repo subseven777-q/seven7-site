@@ -1,6 +1,6 @@
 /* ============ Seven7 Terminal — mesa quant no estilo Bloomberg ============
    Funções por CÓDIGO digitadas na barra de comando ("PETR4 GP", "TOP", "ECO BR"), 4 painéis, layouts prontos.
-   Fontes: widgets do TradingView (licenciados para incorporar; dados com atraso) + coletor Seven7 na nuvem
+   Fontes: widgets do TradingView (bolsas com atraso, cripto ao vivo) + Hyperliquid (perpétuos, em perp.js) + coletor Seven7 na nuvem
    (member_payloads: term_news, term_macro) + intraday público (data/intraday_*.json) + sinais/portfólio do
    Supabase (RLS por plano). app.js faz o portão de membros e chama S7Terminal.boot(api). */
 (function () {
@@ -33,6 +33,17 @@
   const tvSym = s => { s = (s || "").toUpperCase(); return ALIAS[s] || (s.includes(":") ? s : isB3(s) ? "BMFBOVESPA:" + s : s); };
 
   // ---------------- widgets do TradingView ----------------
+  // rodapé honesto por fonte (conferido em 31/12/2026 no widget: B3 e ações dos EUA saem com 15 min de atraso; cripto e perpétuos, ao vivo)
+  const TVCRIPTO = /^(BITSTAMP|BINANCE|HYPERLIQUID|COINBASE|BYBIT|KRAKEN):/, TVVARIA = /^(FOREXCOM|CAPITALCOM|TVC|FX|FX_IDC|OANDA|PEPPERSTONE|XETR|EURONEXT|SSE):/;
+  function credito(name, cfg) {
+    if (/^(timeline|events|financials|symbol-profile)$/.test(name)) return tx("Dados: TradingView", "Data: TradingView");
+    const ss = cfg.symbol ? [cfg.symbol] : cfg.symbols ? cfg.symbols.map(x => x.proName) : cfg.symbolsGroups ? cfg.symbolsGroups.flatMap(g => g.symbols.map(x => x.name)) : [];
+    const cr = ss.filter(x => TVCRIPTO.test(x)).length, q = tx("Gráficos e dados: TradingView", "Charts & data: TradingView");
+    if (ss.length && cr === ss.length) return q + tx(" (ao vivo)", " (live)");
+    if (cr) return q + tx(" (bolsas com atraso, cripto ao vivo)", " (exchanges delayed, crypto live)");
+    if (name === "forex-cross-rates" || ss.some(x => TVVARIA.test(x))) return q + tx(" (o atraso varia conforme a fonte)", " (delay varies by source)");
+    return q + tx(" (15 min de atraso)", " (15-min delay)");
+  }
   const TVJS = "https://s3.tradingview.com/external-embedding/embed-widget-";
   function tv(host, name, cfg) {
     host.innerHTML = "";
@@ -42,7 +53,7 @@
     s.textContent = JSON.stringify(Object.assign({ colorTheme: "dark", isTransparent: true, locale: PT() ? "br" : "en" }, cfg));
     box.appendChild(s); host.appendChild(box);
     const cr = document.createElement("div"); cr.className = "term-credit";
-    cr.innerHTML = `<a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank">${tx("Gráficos e dados: TradingView (com atraso)", "Charts & data: TradingView (delayed)")}</a>`;
+    cr.innerHTML = `<a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank">${credito(name, cfg)}</a>`;
     host.appendChild(cr);
   }
   const quotes = (host, groups) => tv(host, "market-quotes", { width: "100%", height: "100%", showSymbolLogo: true,
@@ -1012,6 +1023,23 @@
     });
   }
 
+  // "NVDA 24H": contrato perpétuo do ativo. Hyperliquid quando existe lá; senão o contrato da Binance pelo widget do TradingView.
+  async function perpFn(host, a) {
+    const k = host._perp = (host._perp || 0) + 1, atual = () => host._perp === k && host.dataset.fn === "24H";
+    if (!window.S7Perp) { host.innerHTML = `<div class="term-empty">${tx("Módulo de perpétuos não carregou. Atualize a página.", "Perpetuals module did not load. Refresh the page.")}</div>`; return; }
+    host.innerHTML = `<div class="term-empty">${tx("Abrindo o contrato perpétuo…", "Opening the perpetual contract…")}</div>`;
+    let r; try { r = await window.S7Perp.resolve(a || "BTC"); } catch (e) { r = { erro: 1 }; }
+    if (!atual()) return;
+    if (r.hl) { window.S7Perp.panel(host, r.hl); return; }
+    if (r.bin) {
+      host.innerHTML = `<div class="pp-aviso mini"><p><span class="pp-selo">${tx("PERPÉTUO", "PERPETUAL")}</span> ${tx(`Contrato perpétuo de <b>${esc(a)}</b> na Binance. <b>Não é a ação nem o ETF</b>: é um derivativo que negocia 24 horas e pode sair do preço da bolsa.`, `<b>${esc(a)}</b> perpetual contract on Binance. <b>Not the stock or ETF itself</b>: a derivative that trades around the clock and can drift from the exchange price.`)}</p></div><div class="pp-tvh"></div>`;
+      tv(host.querySelector(".pp-tvh"), "advanced-chart", { autosize: true, symbol: `BINANCE:${r.bin}USDT.P`, interval: "60", timezone: "America/Sao_Paulo", theme: "dark", backgroundColor: "#0a0c0f", gridColor: "rgba(255,255,255,0.05)", style: "1", allow_symbol_change: false, hide_volume: false, withdateranges: true }); return;
+    }
+    const s = esc(a), i = host.closest(".term-panel") ? +host.closest(".term-panel").dataset.i : 0;
+    host.innerHTML = `<div class="term-empty"><p>${r.erro ? tx("A Hyperliquid não respondeu agora. Tente de novo em instantes.", "Hyperliquid did not respond. Try again shortly.") : r.b3 || /^(IBOV|SMLL|IFIX|WIN|DOL|DI|BOI)$/.test(a) ? tx(`<b>${s}</b> é da B3, e nenhum ativo da B3 tem contrato perpétuo. O mais próximo é o do EWZ, o ETF de ações do Brasil em Nova York.`, `<b>${s}</b> trades on B3, and no B3 asset has a perpetual contract. The closest is EWZ, the Brazil equity ETF in New York.`) : tx(`Não encontrei contrato perpétuo de <b>${s}</b>.`, `No perpetual contract found for <b>${s}</b>.`)}</p>
+      <div class="term-tools">${r.erro ? `<button class="term-chip on" data-go="${i + 1} ${s} 24H">${tx("Tentar de novo", "Try again")}</button>` : ["EWZ", "NVDA", "BTC"].map(x => `<button class="term-chip" data-go="${i + 1} ${x} 24H">${x} 24H</button>`).join("")}<button class="term-chip" data-go="PERP">${tx("Ver todos os perpétuos", "See all perpetuals")}</button></div></div>`;
+  }
+
   const FN = {
     HELP: { g: 0, n: ["Ajuda — lista de funções", "Help — function list"], run: h => help(h) },
     WEI: { g: 1, n: ["Bolsas do mundo", "World equity indices"], run: h => quotes(h, [
@@ -1025,6 +1053,7 @@
       [tx("Agrícolas", "Agriculture"), [["OANDA:SOYBNUSD", tx("Soja", "Soybeans")], ["OANDA:CORNUSD", tx("Milho", "Corn")], ["OANDA:WHEATUSD", tx("Trigo", "Wheat")], ["CAPITALCOM:COFFEEARABICA", tx("Café", "Coffee")], ["OANDA:SUGARUSD", tx("Açúcar", "Sugar")], ["BMFBOVESPA:BGI1!", tx("Boi gordo B3", "Live cattle B3")]]],
       [tx("Juros e câmbio B3", "B3 rates & FX"), [["BMFBOVESPA:DI1F2027", "DI jan/27"], ["BMFBOVESPA:DOL1!", tx("Mini-dólar", "USD/BRL mini fut.")], ["CAPITALCOM:DXY", "DXY"]]]]) },
     CRYPTO: { g: 1, n: ["Cripto", "Crypto"], run: h => quotes(h, [["Cripto", [["BITSTAMP:BTCUSD", "Bitcoin"], ["BITSTAMP:ETHUSD", "Ethereum"], ["BINANCE:SOLUSDT", "Solana"], ["BINANCE:XRPUSDT", "XRP"], ["BINANCE:BNBUSDT", "BNB"]]]]) },
+    PERP: { g: 1, n: ["Aba dos contratos perpétuos: preço 24 h, funding e contratos em aberto", "Perpetual contracts tab: 24h price, funding and open interest"], run: () => aba("perp") },
     SECT: { g: 1, a: "BR|US", n: ["Setores: rotação, desempenho e ETFs setoriais (EUA)", "Sectors: rotation, performance and sector ETFs (US)"], run: sectFn },
     MOST: { g: 1, a: "BR|US", n: ["Maiores altas e quedas (universo Seven7)", "Top movers (Seven7 universe)"], run: most },
     MOV: { g: 1, a: "BR|US", n: ["Destaques da bolsa inteira", "Whole-exchange movers"], run: (h, a) => tv(h, "hotlists", { width: "100%", height: "100%", exchange: (a || "").toUpperCase() === "US" ? "US" : "BMFBOVESPA", dateRange: "12M", showChart: true, showSymbolLogo: true }) },
@@ -1040,6 +1069,7 @@
     GC: { g: 3, n: ["Curva de juros dos EUA", "US yield curve"], run: gc },
     GP: { g: 4, t: 1, n: ["Gráfico", "Price chart"], run: (h, a) => tv(h, "advanced-chart", { autosize: true, symbol: tvSym(a || "IBOV"), interval: "D", timezone: "America/Sao_Paulo",
       theme: "dark", backgroundColor: "#0a0c0f", gridColor: "rgba(255,255,255,0.05)", style: "1", allow_symbol_change: false, hide_volume: false, withdateranges: true, studies: ["STD;SMA"] }) },
+    "24H": { g: 4, t: 1, n: ["Perpétuo, não é a ação", "Perpetual, not the stock"], run: perpFn },
     Q: { g: 4, t: 1, n: ["Cotação", "Quote"], run: (h, a) => tv(h, "symbol-info", { width: "100%", symbol: tvSym(a || "IBOV") }) },
     DES: { g: 4, t: 1, n: ["Descrição da empresa", "Company description"], run: (h, a) => {
       h.innerHTML = '<div class="term-stack"><div class="ts-a"></div><div class="ts-b"></div></div>';
@@ -1078,9 +1108,9 @@
     host.innerHTML = `<div class="term-scroll"><p class="term-hint">${tx("Comece pela sua carteira: <b>PHLT</b> (nota e exames), <b>PRSK</b> (quem carrega o risco), <b>OPT</b> (pesos sugeridos), <b>REG</b> (regime do mercado), <b>RMAP</b> e <b>PETR4 RGM</b> (regimes de volatilidade). Para o mercado: <b>PETR4 GP</b>, <b>AAPL FA</b>, <b>TOP</b>, <b>ECO BR</b>. Um ativo sozinho abre o gráfico. Atalhos: <b>/</b> foca a barra · <b>Alt+1…4</b> escolhe o painel · <b>Esc</b> sai.",
       "Start with your portfolio: <b>PHLT</b> (score and tests), <b>PRSK</b> (who carries the risk), <b>OPT</b> (suggested weights), <b>REG</b> (market regime), <b>RMAP</b> and <b>PETR4 RGM</b> (volatility regimes). For markets: <b>PETR4 GP</b>, <b>AAPL FA</b>, <b>TOP</b>, <b>ECO BR</b>. A ticker alone opens the chart. Keys: <b>/</b> command bar · <b>Alt+1…4</b> pick panel · <b>Esc</b> leave.")}</p>
       <div class="help-g">${[8, 6, 7, 5, 0, 1, 2, 3, 4].map(gi => [GROUPS[gi], gi]).map(([g, gi]) => `<section><div class="term-sub">${tx(g[0], g[1])}</div><table class="term-table term-help"><tbody>${Object.entries(FN).filter(([, f]) => f.g === gi)
-        .map(([k, f]) => `<tr><td><a class="term-tk" data-go="${f.t ? "PETR4 " : ""}${k}">${k}</a></td><td>${tx(f.n[0], f.n[1])}</td><td class="term-dim">${f.t ? tx("&lt;ativo&gt; ", "&lt;ticker&gt; ") + k : k + (f.a ? " [" + (PT() ? f.a : f.a.replace("LISTA", "LIST").replace("TUDO", "ALL").replace("1A", "1Y").replace("3A", "3Y")) + "]" : "")}</td></tr>`).join("")}</tbody></table></section>`).join("")}</div>
-      <p class="term-foot">${tx("Limitações: cotações com atraso (B3 15 min; EUA conforme a fonte), notícias como manchete + link para o veículo, sem chat nem envio de ordens. Bolsa inteira e balanços vêm do TradingView.",
-        "Limits: delayed quotes (B3 15 min; US per source), news as headline + link to the outlet, no chat or order entry. Whole-exchange data and financials come from TradingView.")}</p></div>`;
+        .map(([k, f]) => `<tr><td><a class="term-tk" data-go="${k === "24H" ? "NVDA " : f.t ? "PETR4 " : ""}${k}">${k}</a></td><td>${tx(f.n[0], f.n[1])}</td><td class="term-dim">${f.t ? tx("&lt;ativo&gt; ", "&lt;ticker&gt; ") + k : k + (f.a ? " [" + (PT() ? f.a : f.a.replace("LISTA", "LIST").replace("TUDO", "ALL").replace("1A", "1Y").replace("3A", "3Y")) + "]" : "")}</td></tr>`).join("")}</tbody></table></section>`).join("")}</div>
+      <p class="term-foot">${tx("Limitações: ações da B3 e dos EUA com 15 min de atraso; cripto e contratos perpétuos ao vivo; notícias como manchete + link para o veículo, sem chat nem envio de ordens. Bolsa inteira e balanços vêm do TradingView.",
+        "Limits: B3 and US stocks delayed 15 min; crypto and perpetual contracts live; news as headline + link to the outlet, no chat or order entry. Whole-exchange data and financials come from TradingView.")}</p></div>`;
   }
 
   // ---------------- painéis, comando, layouts ----------------
@@ -1093,7 +1123,15 @@
     ESTRATEGIAS: [["STRAT"], ["M3", "US"], ["DIV", "BR"], ["IA", "BR"]],
     REGIME: [["CRED"], ["RGM", "SPY"], ["RGI"], ["RMAP", "BR"]],
   };
-  let PANELS = null, FOCUS = 0;
+  let PANELS = null, FOCUS = 0, ABA = "painel", PINTADO = false;
+  // abas do Terminal: os 4 painéis ou a página dos contratos perpétuos (a conexão com a Hyperliquid só existe enquanto ela está aberta)
+  function aba(qual, coin) {
+    ABA = qual; const perp = qual === "perp", a = $("#termPainel"), b = $("#termPerp"); a.hidden = perp; b.hidden = !perp;
+    ROOT.querySelectorAll("[data-aba]").forEach(x => { const on = x.dataset.aba === qual; x.classList.toggle("on", on); if (on) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
+    try { history.replaceState(null, "", location.pathname + location.search + (perp ? "#perpetuos" : "")); } catch (e) { /* sem histórico */ }
+    if (perp) { ROOT.querySelectorAll(".term-panel.max").forEach(x => x.querySelector(".tp-max").click()); if (window.S7Perp) window.S7Perp.page(b, coin); else b.innerHTML = `<div class="term-empty">${tx("Módulo de perpétuos não carregou. Atualize a página.", "Perpetuals module did not load. Refresh the page.")}</div>`; }
+    else { if (window.S7Perp) window.S7Perp.sai(); if (!PINTADO) paintAll(); }
+  }
   const OWN = ["STRAT", "M3", "DIV", "HDG", "IA", "TOP", "BRN", "WN", "CB", "BTMM", "GC", "MOST", "SIG", "PORT", "HELP", "PHLT", "PRSK", "PDD", "FRONT", "OPT", "PCOR", "REG", "SECT", "RGM", "RMAP", "RGI", "RGD", "CRED", "VSUR"];   // painéis com dados Seven7
   const ownPanel = ([fn, a]) => OWN.includes(fn) || (fn === "CN" && isB3((a || "").toUpperCase()));
   function save() { LS.set("s7-term2", JSON.stringify({ p: PANELS, f: FOCUS })); }
@@ -1104,11 +1142,13 @@
           <input id="termCmd" list="termFns" spellcheck="false" placeholder="${tx("PHLT · REG · PETR4 GP · HELP", "PHLT · REG · PETR4 GP · HELP")}" aria-label="${tx("Comando", "Command")}">
           <button type="submit">GO</button><datalist id="termFns">${Object.keys(FN).map(k => `<option value="${k}">`).join("")}</datalist></form>
         <div class="term-clocks" id="termClocks"></div></div>
+      <nav class="term-abas" aria-label="${tx("Abas do Terminal", "Terminal tabs")}"><button data-aba="painel" class="on" aria-current="page">${tx("Painéis", "Panels")}</button><button data-aba="perp">${tx("Contratos perpétuos 24h", "Perpetual contracts 24h")}</button></nav>
+      <div id="termPerp" hidden></div><div id="termPainel">
       <div class="term-quant" id="termQuant" aria-live="polite"></div>
       <div class="term-keys"><span class="tk-g">${tx("ESTRATÉGIAS", "STRATEGIES")}</span>${["STRAT", "M3 US", "M3 BR", "M3 GL", "DIV BR", "DIV US", "HDG US", "HDG BR", "IA US", "IA BR", "SIG"].map(k => `<button class="tk-q" data-go="${k}">${k}</button>`).join("")}
         <span class="tk-g">QUANT</span>${["PHLT", "PRSK", "PDD", "OPT", "FRONT", "PCOR", "REG", "PORT"].map(k => `<button class="tk-q" data-go="${k}">${k}</button>`).join("")}
         <span class="tk-g">REGIME</span>${["CRED", "VSUR", "RMAP BR", "RMAP US", "RGI", "BOVA11 RGM", "SPY RGM", "RGD"].map(k => `<button data-go="${k}">${k}</button>`).join("")}
-        <span class="tk-g">${tx("MERCADO", "MARKET")}</span>${["SECT BR", "SECT US", "WEI", "TOP", "ECO", "BTMM", "MOST", "HMAP BR", "EQS", "FX", "CMDTY", "HELP"].map(k => `<button data-go="${k}">${k}</button>`).join("")}
+        <span class="tk-g">${tx("MERCADO", "MARKET")}</span>${["SECT BR", "SECT US", "WEI", "TOP", "ECO", "BTMM", "MOST", "HMAP BR", "EQS", "FX", "CMDTY", "NVDA 24H", "PERP", "HELP"].map(k => `<button data-go="${k}">${k}</button>`).join("")}
         <span class="tk-g">LAYOUT</span>${Object.keys(LAYOUTS).map(k => `<button class="term-lay" data-lay="${k}">${k}</button>`).join("")}</div>
       <div class="term-tape" id="termTape"></div>
       <div class="term-status" id="termStatus"></div>
@@ -1116,7 +1156,7 @@
         <header><span class="tp-n">${i + 1}</span><span class="tp-code"></span><span class="tp-title"></span>
         <form class="tp-tkf" hidden><input class="tp-tk" spellcheck="false" autocomplete="off" aria-label="${tx("Trocar ativo (muda todos os painéis ligados)", "Change ticker (updates all linked panels)")}" title="${tx("Trocar ativo: muda todos os painéis do mesmo ativo", "Change ticker: updates every panel on the same ticker")}"></form>
         <a class="tp-tv" hidden target="_blank" rel="noopener" title="${tx("Abrir este ativo no TradingView (nova aba). Se você tem conta lá, vê seu layout e seus dados.", "Open this ticker on TradingView (new tab). If you have an account there, you get your own layout and data.")}">${tx("Abrir no TradingView", "Open in TradingView")} ↗</a>
-        <button class="tp-max" title="${tx("Tela cheia", "Full screen")}" aria-label="${tx("Tela cheia", "Full screen")}">⤢</button></header><div class="tp-body"></div></section>`).join("")}</div>`;
+        <button class="tp-max" title="${tx("Tela cheia", "Full screen")}" aria-label="${tx("Tela cheia", "Full screen")}">⤢</button></header><div class="tp-body"></div></section>`).join("")}</div></div>`;
     tv($("#termTape"), "ticker-tape", { symbols: [["BMFBOVESPA:IBOV", "Ibovespa"], ["FOREXCOM:SPXUSD", "S&P 500"], ["FOREXCOM:NSXUSD", "Nasdaq"], ["FX_IDC:USDBRL", "USD/BRL"], ["CAPITALCOM:DXY", "DXY"],
       ["BMFBOVESPA:DI1F2027", "DI jan/27"], ["TVC:UKOIL", "Brent"], ["TVC:GOLD", tx("Ouro", "Gold")], ["BITSTAMP:BTCUSD", "BTC"], ["CAPITALCOM:VIX", "VIX"]].map(([proName, title]) => ({ proName, title })),
       showSymbolLogo: true, displayMode: "adaptive" });
@@ -1134,6 +1174,8 @@
       paint(+p.dataset.i); if (on) b.focus();
     }
     ROOT.addEventListener("click", e => {
+      const ab = e.target.closest("[data-aba]"); if (ab) { aba(ab.dataset.aba); return; }
+      const pc = e.target.closest("[data-perp]"); if (pc) { e.preventDefault(); aba("perp", pc.dataset.perp); window.scrollTo(0, 0); return; }
       const go = e.target.closest("[data-go]");
       if (go) {                                          // ativo clicado num painel abre no PRÓXIMO painel; filtros ficam no mesmo
         e.preventDefault(); const p = go.closest(".term-panel");
@@ -1148,7 +1190,7 @@
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "");
       if (e.key === "/" && !typing) { e.preventDefault(); inp.focus(); }
       else if (e.key === "Escape") { inp.blur(); const p = ROOT.querySelector(".term-panel.max"); if (p) tela(p, false); }
-      else if (e.altKey && /^[1-4]$/.test(e.key)) { e.preventDefault(); setFocus(+e.key - 1); }
+      else if (ABA === "painel" && e.altKey && /^[1-4]$/.test(e.key)) { e.preventDefault(); setFocus(+e.key - 1); }
     });
     clocks(); setInterval(clocks, 1000);
   }
@@ -1170,6 +1212,8 @@
     let i = target != null ? target : FOCUS;
     if (/^[1-4]$/.test(tok[0])) { i = +tok.shift() - 1; }
     if (tok[0] === "?" || tok[0] === "AJUDA") tok[0] = "HELP";
+    if (tok.includes("PERP")) { aba("perp", tok.find(x => x !== "PERP")); return; }
+    if (ABA !== "painel") aba("painel");
     let fn = tok.find(x => FN[x]), rest = tok.filter(x => x !== fn);
     if (!fn) {                                           // só o ativo: reusa a função de ativo do painel ou abre o gráfico
       const cur = PANELS[i][0]; fn = FN[cur] && FN[cur].t ? cur : "GP";
@@ -1188,29 +1232,33 @@
     const [fn, arg] = PANELS[i], f = FN[fn] || FN.HELP;
     p.querySelector(".tp-code").textContent = fn; p.querySelector(".tp-title").textContent = tx(f.n[0], f.n[1]) + (arg && !f.t ? " · " + arg : "");
     const tkf = p.querySelector(".tp-tkf"); if (tkf) { tkf.hidden = !f.t; tkf.querySelector("input").value = f.t ? (arg || "IBOV") : ""; }
-    const tva = p.querySelector(".tp-tv"); if (tva) { tva.hidden = !f.t; if (f.t) tva.href = "https://www.tradingview.com/chart/?symbol=" + encodeURIComponent(tvSym(arg || "IBOV")); }
-    const body = p.querySelector(".tp-body");
+    const tva = p.querySelector(".tp-tv"); if (tva) { tva.hidden = !f.t || fn === "24H"; if (f.t) tva.href = "https://www.tradingview.com/chart/?symbol=" + encodeURIComponent(tvSym(arg || "IBOV")); }
+    const body = p.querySelector(".tp-body"); body.dataset.fn = fn;
     try { const r = f.run(body, arg || ""); if (r && r.catch) r.catch(e => { body.innerHTML = `<div class="term-empty">${esc(e.message || e)}</div>`; }); }
     catch (e) { body.innerHTML = `<div class="term-empty">${esc(e.message || e)}</div>`; }
   }
-  const paintAll = () => { [0, 1, 2, 3].forEach(paint); setFocus(FOCUS); };
+  const paintAll = () => { PINTADO = true; [0, 1, 2, 3].forEach(paint); setFocus(FOCUS); };
 
   window.S7Terminal = {
     async boot(api) {
-      const first = !API; API = api; ROOT = $("#termRoot"); if (!ROOT) return;
+      const first = !API; if (!first && api.lang !== API.lang) { location.reload(); return; }   // idioma trocado: remonta tudo no idioma novo (layout e aba ficam salvos)
+      API = api; ROOT = $("#termRoot"); if (!ROOT) return;
       if (first) {
         let st = null; try { st = JSON.parse(LS.get("s7-term2") || "null"); } catch (e) { st = null; }
         PANELS = st && Array.isArray(st.p) && st.p.length === 4 ? st.p : LAYOUTS.QUANT.map(x => x.slice());
         FOCUS = st && st.f >= 0 && st.f < 4 ? st.f : 0;
         shell();
-        await loadFeeds(true); paintAll(); quantStrip();
+        if (window.S7Perp) window.S7Perp.config({ lang: API.lang, intra: () => INTRA.us });
+        if (location.hash === "#perpetuos") aba("perp");
+        window.addEventListener("hashchange", () => { const q = location.hash === "#perpetuos" ? "perp" : "painel"; if (q !== ABA) aba(q); });
+        await loadFeeds(true); if (ABA === "painel") paintAll(); quantStrip();
         setInterval(async () => {                         // feeds próprios: a cada 5 min repinta só o que é Seven7
           await loadFeeds(true); SIGS = null; quantStrip();
-          PANELS.forEach((p, i) => { if (ownPanel(p) && p[0] !== "PORT") paint(i); });
+          if (PINTADO) PANELS.forEach((p, i) => { if (ownPanel(p) && p[0] !== "PORT") paint(i); });
         }, 5 * 60 * 1000);
       } else {                                            // login/sessão mudou: só os painéis com dados Seven7 (não recria widgets)
         await loadFeeds(true); SIGS = null; PFA = undefined; quantStrip();
-        PANELS.forEach((p, i) => { if (ownPanel(p)) paint(i); });
+        if (PINTADO) PANELS.forEach((p, i) => { if (ownPanel(p)) paint(i); });
       }
     },
   };
