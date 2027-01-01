@@ -1023,21 +1023,22 @@
     });
   }
 
-  // "NVDA 24H": contrato perpétuo do ativo. Hyperliquid quando existe lá; senão o contrato da Binance pelo widget do TradingView.
+  // "NVDA 24H": contrato perpétuo do ativo, sempre da Hyperliquid. O da Binance (TradingView) só se a pessoa pedir no botão.
   async function perpFn(host, a) {
     const k = host._perp = (host._perp || 0) + 1, atual = () => host._perp === k && host.dataset.fn === "24H";
     if (!window.S7Perp) { host.innerHTML = `<div class="term-empty">${tx("Módulo de perpétuos não carregou. Atualize a página.", "Perpetuals module did not load. Refresh the page.")}</div>`; return; }
     host.innerHTML = `<div class="term-empty">${tx("Abrindo o contrato perpétuo…", "Opening the perpetual contract…")}</div>`;
     let r; try { r = await window.S7Perp.resolve(a || "BTC"); } catch (e) { r = { erro: 1 }; }
     if (!atual()) return;
-    if (r.hl) { window.S7Perp.panel(host, r.hl); return; }
-    if (r.bin) {
+    if (r.hl) { window.S7Perp.panel(host, r.hl, r.de); return; }
+    const binance = () => {
       host.innerHTML = `<div class="pp-aviso mini"><p><span class="pp-selo">${tx("PERPÉTUO", "PERPETUAL")}</span> ${tx(`Contrato perpétuo de <b>${esc(a)}</b> na Binance. <b>Não é a ação nem o ETF</b>: é um derivativo que negocia 24 horas e pode sair do preço da bolsa.`, `<b>${esc(a)}</b> perpetual contract on Binance. <b>Not the stock or ETF itself</b>: a derivative that trades around the clock and can drift from the exchange price.`)}</p></div><div class="pp-tvh"></div>`;
-      tv(host.querySelector(".pp-tvh"), "advanced-chart", { autosize: true, symbol: `BINANCE:${r.bin}USDT.P`, interval: "60", timezone: "America/Sao_Paulo", theme: "dark", backgroundColor: "#0a0c0f", gridColor: "rgba(255,255,255,0.05)", style: "1", allow_symbol_change: false, hide_volume: false, withdateranges: true }); return;
-    }
+      tv(host.querySelector(".pp-tvh"), "advanced-chart", { autosize: true, symbol: `BINANCE:${r.bin}USDT.P`, interval: "60", timezone: "America/Sao_Paulo", theme: "dark", backgroundColor: "#0a0c0f", gridColor: "rgba(255,255,255,0.05)", style: "1", allow_symbol_change: false, hide_volume: false, withdateranges: true });
+    };
     const s = esc(a), i = host.closest(".term-panel") ? +host.closest(".term-panel").dataset.i : 0;
-    host.innerHTML = `<div class="term-empty"><p>${r.erro ? tx("A Hyperliquid não respondeu agora. Tente de novo em instantes.", "Hyperliquid did not respond. Try again shortly.") : r.b3 || /^(IBOV|SMLL|IFIX|WIN|DOL|DI|BOI)$/.test(a) ? tx(`<b>${s}</b> é da B3, e nenhum ativo da B3 tem contrato perpétuo. O mais próximo é o do EWZ, o ETF de ações do Brasil em Nova York.`, `<b>${s}</b> trades on B3, and no B3 asset has a perpetual contract. The closest is EWZ, the Brazil equity ETF in New York.`) : tx(`Não encontrei contrato perpétuo de <b>${s}</b>.`, `No perpetual contract found for <b>${s}</b>.`)}</p>
-      <div class="term-tools">${r.erro ? `<button class="term-chip on" data-go="${i + 1} ${s} 24H">${tx("Tentar de novo", "Try again")}</button>` : ["EWZ", "NVDA", "BTC"].map(x => `<button class="term-chip" data-go="${i + 1} ${x} 24H">${x} 24H</button>`).join("")}<button class="term-chip" data-go="PERP">${tx("Ver todos os perpétuos", "See all perpetuals")}</button></div></div>`;
+    host.innerHTML = `<div class="term-empty"><p>${r.erro ? tx("A Hyperliquid não respondeu agora. Tente de novo em instantes.", "Hyperliquid did not respond. Try again shortly.") : r.b3 || /^(IBOV|SMLL|IFIX|WIN|DOL|DI|BOI)$/.test(a) ? tx(`<b>${s}</b> é da B3, e nenhum ativo da B3 tem contrato perpétuo. O mais próximo é o do EWZ, o ETF de ações do Brasil em Nova York.`, `<b>${s}</b> trades on B3, and no B3 asset has a perpetual contract. The closest is EWZ, the Brazil equity ETF in New York.`) : tx(`A Hyperliquid não tem contrato perpétuo de <b>${s}</b>.`, `Hyperliquid has no perpetual contract on <b>${s}</b>.`)}</p>
+      <div class="term-tools">${r.erro ? `<button class="term-chip on" data-go="${i + 1} ${s} 24H">${tx("Tentar de novo", "Try again")}</button>` : (r.bin ? `<button class="term-chip pp-bin">${tx("Abrir o contrato da Binance, pelo TradingView", "Open the Binance contract, via TradingView")}</button>` : "") + ["EWZ", "NVDA", "BTC"].map(x => `<button class="term-chip" data-go="${i + 1} ${x} 24H">${x} 24H</button>`).join("")}<button class="term-chip" data-go="PERP">${tx("Ver todos os perpétuos", "See all perpetuals")}</button></div></div>`;
+    const bb = host.querySelector(".pp-bin"); if (bb) bb.onclick = binance;
   }
 
   const FN = {
@@ -1210,9 +1211,11 @@
     const tok = String(cmd || "").trim().toUpperCase().split(/\s+/).filter(Boolean);
     if (!tok.length) return;
     let i = target != null ? target : FOCUS;
+    const num = tok.length > 1 && /^[1-4]$/.test(tok[0]);
     if (/^[1-4]$/.test(tok[0])) { i = +tok.shift() - 1; }
     if (tok[0] === "?" || tok[0] === "AJUDA") tok[0] = "HELP";
     if (tok.includes("PERP")) { aba("perp", tok.find(x => x !== "PERP")); return; }
+    if (ABA === "perp" && target == null && !num && tok.length && !tok.some(x => FN[x] && x !== "24H") && tok[0] !== "24H" && !/^(\?|AJUDA)$/.test(tok[0])) { aba("perp", tok.filter(x => x !== "24H").join(" ")); return; }   // código digitado com a aba aberta fica na aba
     if (ABA !== "painel") aba("painel");
     let fn = tok.find(x => FN[x]), rest = tok.filter(x => x !== fn);
     if (!fn) {                                           // só o ativo: reusa a função de ativo do painel ou abre o gráfico
