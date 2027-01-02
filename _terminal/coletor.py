@@ -18,7 +18,10 @@ import email.utils
 import json
 import os
 import re
+import socket
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -40,14 +43,33 @@ FEEDS = [  # (fonte, região, url)
     ("BCB", "BC", "https://www.bcb.gov.br/api/feed/sitebcb/sitefeeds/notasImprensa"),
 ]
 MAX_HORAS, MAX_ITENS = 72, 250
+TETO_S = 90          # tempo máximo de cada bloco (notícias, macro); a rodada inteira tem 240 s
+_FIM = [None]        # hora em que o bloco atual acaba
+
+
+class TempoEsgotado(Exception):
+    """o bloco passou do teto: as fontes que faltam são puladas."""
+
+
+_enderecos = socket.getaddrinfo
+
+
+def _ipv4_primeiro(*a, **k):
+    """IPv4 antes do IPv6: quando o IPv6 da rede cai, cada endereço IPv6 gastava o timeout inteiro antes do IPv4."""
+    return sorted(_enderecos(*a, **k), key=lambda e: e[0] != socket.AF_INET)
+
+
+socket.getaddrinfo = _ipv4_primeiro
 
 
 def get(url, timeout=25, tentativas=3):
     """GET simples; APIs públicas (BCB) às vezes devolvem erro passageiro -> tenta de novo com espera curta."""
-    import time
     for k in range(tentativas):
+        resta = _FIM[0] - time.monotonic() if _FIM[0] else timeout
+        if resta <= 1:
+            raise TempoEsgotado(url)
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=min(timeout, resta)) as r:
                 return r.read()
         except Exception:
             if k == tentativas - 1:
@@ -149,7 +171,12 @@ def curva_ust():
     for mes in (hoje, hoje.replace(day=1) - timedelta(days=1)):
         url = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml"
                f"?data=daily_treasury_yield_curve&field_tdr_date_value_month={mes:%Y%m}")
-        raiz = ET.fromstring(get(url, 40))
+        try:
+            raiz = ET.fromstring(get(url, 40))
+        except urllib.error.HTTPError as e:
+            if e.code == 404:       # virada do mês: ainda sem nenhum dia publicado -> usa o mês anterior
+                continue
+            raise
         for p in raiz.iter("{%s}properties" % NS["m"]):
             dt = p.find("d:NEW_DATE", NS)
             if dt is None:
@@ -209,7 +236,8 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-    n, m = noticias(), macro()
+    _FIM[0] = time.monotonic() + TETO_S; n = noticias()
+    _FIM[0] = time.monotonic() + TETO_S; m = macro()
     print(f"notícias: {len(n['itens'])} | fontes: {n['fontes']}")
     print(f"macro: erros {m['erros'] or 'nenhum'} | Selic {m['br'].get('selic_meta')} | UST10Y "
           f"{(m['us'].get('curva') or {}).get('hoje', {}).get('10Y')}")
@@ -219,7 +247,15 @@ def main():
         (d / "term_macro.json").write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
         print("gravado em data/term_*.json (prévia local)")
     else:
-        print("Supabase:", envia({"term_news": n, "term_macro": m}))
+        # bloco que estourou o tempo não é enviado: fica no site o último completo, em vez de um pela metade
+        chaves = {}
+        if n["itens"]:
+            chaves["term_news"] = n
+        if "TempoEsgotado" not in m["erros"].values():
+            chaves["term_macro"] = m
+        if not chaves:
+            raise SystemExit("nada enviado: as fontes não responderam a tempo")
+        print("Supabase:", envia(chaves), "|", ", ".join(chaves))
 
 
 if __name__ == "__main__":
