@@ -782,7 +782,7 @@ h1,h2,h3{margin:0;line-height:1.08;letter-spacing:-.02em;font-weight:680}
 .axis-label{fill:var(--muted);font-size:11px;font-family:ui-monospace,monospace}
 .crosshair{stroke:var(--border-2);stroke-width:1;stroke-dasharray:3 3}
 
-@media(max-width:1180px){
+@media(max-width:1260px){
   .nav{gap:12px}
   .nav-burger{display:inline-flex;flex-direction:column;justify-content:center;gap:5px;
     margin-left:auto;width:44px;height:44px;background:none;border:1px solid var(--border);
@@ -1170,7 +1170,7 @@ tr.held td.tk-cell,tr.held:hover td,tr.held.sel td{opacity:1}
   .hero-stats{grid-template-columns:repeat(2,1fr)}
   .steps{grid-template-columns:1fr}
 }
-@media(max-width:1180px){
+@media(max-width:1260px){
   .nav-links a{padding:12px 14px}
   .nav-auth .btn-desk{width:100%}
 }
@@ -1178,7 +1178,7 @@ tr.held td.tk-cell,tr.held:hover td,tr.held.sel td{opacity:1}
   .hero-stats{grid-template-columns:1fr}
 }
 /* telas médias com usuário logado: só o ícone no lugar do nome */
-@media(min-width:1181px) and (max-width:1440px){
+@media(min-width:1261px) and (max-width:1850px){
   .nav-user .nav-name{display:none}
   .brand-tag{display:none}
   .nav,.nav-collapse{gap:16px}
@@ -1422,7 +1422,7 @@ body.term-full{overflow:hidden}
   .qq-go{margin-left:0;width:100%}
   .tool-grid{grid-template-columns:1fr}
 }
-@media(max-width:1180px){
+@media(max-width:1260px){
   .nav-drop{flex-direction:column}
   .nav-drop-menu{display:flex;position:static;min-width:0;margin:0;padding:0 0 0 18px;background:none;border:0;box-shadow:none}
   .nav-drop-menu::before{content:none}
@@ -2333,6 +2333,7 @@ ol.lab-how li .lab-h3::before{content:counter(passo) ". "}
   .pp-det.mini .pp-graf{flex:none;height:170px}.pp-det.mini .pp-kpi{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){.pp-oque>div{grid-template-columns:minmax(0,1fr)}.pp-tb th:nth-child(5),.pp-tb td:nth-child(5){display:none}.pp-fx{flex-wrap:wrap;margin-right:0;line-height:1.45}.pp-fx span:nth-child(2){order:3;flex:0 0 100%}.pp-fx span:nth-child(3){margin-right:66px}}
 @media(prefers-reduced-motion:reduce){.pp-v.sobe,.pp-v.desce,.pp-graf.carrega::after{animation:none}}
-/* menu com o Hedge Fund: sem ícones entre 1181 e 1400 px para caber numa linha */
-@media(min-width:1181px) and (max-width:1400px){.nav-links>a>.ic,.nav-drop-btn>.ic{display:none}}
-@media(min-width:1181px){.nav-cta .btn{white-space:nowrap!important}}
+/* nomes longos no menu (Quant Hedge Fund, Estratégias de Investimento): sem ícones até 1720 px e mais apertado até 1380 px; abaixo de 1261 px vira o menu recolhido */
+@media(min-width:1261px) and (max-width:1720px){.nav-links>a>.ic,.nav-drop-btn>.ic{display:none}}
+@media(min-width:1261px) and (max-width:1380px){.nav{padding-left:20px;padding-right:20px}.nav,.nav-collapse{gap:12px}.nav-links{gap:0;margin-left:0;font-size:13.5px}.nav-links a{padding:7px}.nav-cta{gap:7px}}
+@media(min-width:1261px){.nav-cta .btn{white-space:nowrap!important}}
